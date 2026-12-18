@@ -48,7 +48,7 @@ final class GunDisplayDefinitionParser {
                 displayTransform(json, "fixed", null),
                 modifyScreen,
                 sprinting,
-                thirdPersonPoseSettings(json),
+                thirdPersonPoseSettings(json, skeleton, firstPerson),
                 offhandStowedSettings(json));
     }
 
@@ -69,22 +69,40 @@ final class GunDisplayDefinitionParser {
                 key.equals("modify_screen") ? string(object, "pose_clip", "") : "");
     }
 
-    private static GunDefinition.ThirdPersonPoseSettings thirdPersonPoseSettings(JsonObject json) {
+    private static GunDefinition.ThirdPersonPoseSettings thirdPersonPoseSettings(
+            JsonObject json, GunDefinition.SkeletonSettings skeleton, GunDefinition.DisplayTransform firstPerson) {
         JsonObject object = object(json, "third_person_pose");
+        boolean enabled = booleanValue(object, "enabled", false);
+        // A camera-space rig can opt into third-person rendering with only a grip
+        // anchor. Never replace a pack's own (even partial or zero) pose calibration.
+        boolean anchorOnly = enabled && !object.has("right_arm") && !object.has("left_arm") && !object.has("gun")
+                && "tag_thirdperson_anchor".equals(skeleton.rootBone()) && firstPerson.useCameraTransform()
+                && "blender_gun".equals(string(json, "coordinate_system", "blender_gun"))
+                && "firearm".equals(string(json, "weapon_type", "firearm"));
         GunDefinition.DisplayTransform loweredFallback = new GunDefinition.DisplayTransform(
                 new float[] {0, 0, 0}, new float[] {0, 0, 0}, 1.0F, null, null, false);
         JsonObject gun = object(object, "gun");
         return new GunDefinition.ThirdPersonPoseSettings(
-                booleanValue(object, "enabled", false),
+                enabled,
                 decimal(object, "raise_speed", 0.22F, 0.001F, 1.0F),
                 decimal(object, "lower_speed", 0.16F, 0.001F, 1.0F),
                 integer(object, "shoot_hold_ticks", 60, 0, 200),
                 decimal(object, "sprint_lower_weight", 1.0F, 0.0F, 1.0F),
-                thirdPersonArmPose(object, "right_arm"),
-                thirdPersonArmPose(object, "left_arm"),
-                new GunDefinition.ThirdPersonGunPose(
-                        displayTransform(gun, "lowered", loweredFallback),
-                        displayTransform(gun, "raised", loweredFallback)));
+                anchorOnly ? new GunDefinition.ThirdPersonArmPose(
+                        new float[] {-40, -30, 0}, new float[] {-90, 0, 0}) : thirdPersonArmPose(object, "right_arm"),
+                anchorOnly ? new GunDefinition.ThirdPersonArmPose(
+                        new float[] {-50, 30, 0}, new float[] {-90, 35, 0}) : thirdPersonArmPose(object, "left_arm"),
+                anchorOnly ? new GunDefinition.ThirdPersonGunPose(anchorGrip(), anchorGrip())
+                        : new GunDefinition.ThirdPersonGunPose(
+                                displayTransform(gun, "lowered", loweredFallback),
+                                displayTransform(gun, "raised", loweredFallback)));
+    }
+
+    private static GunDefinition.DisplayTransform anchorGrip() {
+        // The model supplies the grip in metres. Cancel the generic item yaw
+        // and 0.45 display scale, leaving authored gltf_scale and offsets intact.
+        return new GunDefinition.DisplayTransform(new float[3], new float[] {0, -90, 0},
+                1.0F / 0.45F, null, null, false);
     }
 
     private static GunDefinition.ThirdPersonArmPose thirdPersonArmPose(JsonObject json, String key) {

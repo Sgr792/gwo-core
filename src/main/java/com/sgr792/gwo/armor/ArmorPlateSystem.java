@@ -22,7 +22,7 @@ public final class ArmorPlateSystem {
 
     public static float points(Player player) {
         if (player == null) return 0.0F;
-        float value = player.getPersistentData().getFloat(POINTS_KEY);
+        float value = player.getPersistentData().getFloatOr(POINTS_KEY, 0F);
         return Float.isFinite(value) ? Math.clamp(value, 0.0F, MAX_POINTS) : 0.0F;
     }
 
@@ -63,7 +63,7 @@ public final class ArmorPlateSystem {
         setPoints(player, previousBoundary);
         ItemStack returned = new ItemStack(GwoMod.ARMOR_PLATE.get());
         if (!player.getInventory().add(returned) && !returned.isEmpty()) {
-            player.drop(returned, false);
+            player.drop(returned, false, net.minecraft.util.Prediction.SERVER_ONLY);
         }
         return true;
     }

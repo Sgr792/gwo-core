@@ -41,7 +41,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -97,34 +97,34 @@ public final class GltfModelCache {
 
     private GltfModelCache() {}
 
-    public static BakedGltfModel get(ResourceLocation location) {
+    public static BakedGltfModel get(Identifier location) {
         if (location == null) return MISSING;
         return get(new ModelKey(location, false));
     }
 
-    public static BakedGltfModel getGun(ResourceLocation location) {
+    public static BakedGltfModel getGun(Identifier location) {
         if (location == null) return MISSING;
         return get(new ModelKey(location, true));
     }
 
-    public static void prepare(ResourceLocation location) {
+    public static void prepare(Identifier location) {
         if (location != null) prepare(new ModelKey(location, false));
     }
 
-    public static void prepareGun(ResourceLocation location) {
+    public static void prepareGun(Identifier location) {
         if (location != null) prepare(new ModelKey(location, true));
     }
 
-    public static BakedGltfModel getIfReady(ResourceLocation location) {
+    public static BakedGltfModel getIfReady(Identifier location) {
         return location == null ? null : getIfReady(new ModelKey(location, false));
     }
 
-    public static BakedGltfModel getGunIfReady(ResourceLocation location) {
+    public static BakedGltfModel getGunIfReady(Identifier location) {
         return location == null ? null : getIfReady(new ModelKey(location, true));
     }
 
     /** Observes a failed decode without starting another load or confusing it with pending work. */
-    public static String failureReason(ResourceLocation location, boolean gun) {
+    public static String failureReason(Identifier location, boolean gun) {
         if (location == null) return "";
         var key = new ModelKey(location, gun);
         String failure = FAILURE_DETAILS.getOrDefault(key, "");
@@ -235,7 +235,7 @@ public final class GltfModelCache {
     }
 
     private static BakedGltfModel load(ModelKey key, long generation) {
-        ResourceLocation location = key.location();
+        Identifier location = key.location();
         try {
             // GwoJmeAssetLocator resolves ordinary Minecraft resources first and
             // external content packs second.  Restricting this path to pack files
@@ -278,7 +278,7 @@ public final class GltfModelCache {
         }
     }
 
-    private static BakedGltfModel bakeWithJme(ResourceLocation location, boolean filterEmbeddedArms) {
+    private static BakedGltfModel bakeWithJme(Identifier location, boolean filterEmbeddedArms) {
         try {
             BakedGltfModel model = bakeJme(location, filterEmbeddedArms);
             LOGGER.info("Loaded model {} through the shared scene importer", location);
@@ -289,7 +289,7 @@ public final class GltfModelCache {
         }
     }
 
-    private static BakedGltfModel bakeJme(ResourceLocation location, boolean filterEmbeddedArms) {
+    private static BakedGltfModel bakeJme(Identifier location, boolean filterEmbeddedArms) {
         GwoJmeModelLoader.LoadedModel loaded = GwoJmeModelLoader.loadModel(location);
         try {
             var protectedModel = com.sgr792.gwo.client.jme.ProtectedRuntimeModels.find(location);
@@ -903,5 +903,5 @@ public final class GltfModelCache {
         @Override public Matrix4f localTransform(){if(nativeOnly)throw new IllegalStateException("Protected local bind is native-only");return localTransform;}
         @Override public Matrix4f globalTransform(){if(nativeOnly)throw new IllegalStateException("Protected global bind is native-only");return globalTransform;}
     }
-    private record ModelKey(ResourceLocation location, boolean filterEmbeddedArms) {}
+    private record ModelKey(Identifier location, boolean filterEmbeddedArms) {}
 }

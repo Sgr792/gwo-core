@@ -8,10 +8,9 @@ import com.sgr792.gwo.client.runtime.RuntimeGunTaskHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Coordinates weapon holstering, armor-plate playback and weapon draw for the plate key. */
 public final class ClientArmorPlateController {
@@ -178,13 +177,13 @@ public final class ClientArmorPlateController {
         stopSent = false;
         handoffConfirmed = false;
         cancelAfterHolster = false;
-        PacketDistributor.sendToServer(new ModPayloads.ArmorPlateActionPayload(
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ModPayloads.ArmorPlateActionPayload(
                 sequence, ModPayloads.ArmorPlateActionPayload.START));
     }
 
     private static void removeOne() {
         sequence = sequence == Long.MAX_VALUE ? 1L : sequence + 1L;
-        PacketDistributor.sendToServer(new ModPayloads.ArmorPlateActionPayload(
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ModPayloads.ArmorPlateActionPayload(
                 sequence, ModPayloads.ArmorPlateActionPayload.REMOVE));
     }
 
@@ -195,7 +194,7 @@ public final class ClientArmorPlateController {
         commitSent = true;
         if (!stopSent) {
             stopSent = true;
-            PacketDistributor.sendToServer(new ModPayloads.ArmorPlateActionPayload(
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ModPayloads.ArmorPlateActionPayload(
                     sequence, ModPayloads.ArmorPlateActionPayload.STOP));
         }
     }
@@ -271,7 +270,7 @@ public final class ClientArmorPlateController {
 
     private static void commit() {
         commitSent = true;
-        PacketDistributor.sendToServer(new ModPayloads.ArmorPlateActionPayload(
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ModPayloads.ArmorPlateActionPayload(
                 sequence, ModPayloads.ArmorPlateActionPayload.COMMIT));
     }
 
@@ -287,8 +286,8 @@ public final class ClientArmorPlateController {
 
     private static void playSound(String path) {
         Minecraft minecraft = Minecraft.getInstance();
-        SoundEvent sound = BuiltInRegistries.SOUND_EVENT.get(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, path));
-        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0F, 0.9F));
+        SoundEvent sound = BuiltInRegistries.SOUND_EVENT.getValue(
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, path));
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(sound), 1.0F, 0.9F));
     }
 }

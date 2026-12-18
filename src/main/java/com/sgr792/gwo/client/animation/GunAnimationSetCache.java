@@ -16,7 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 
 /** Resolves embedded and external glTF animation clips into one immutable set per gun model. */
@@ -27,9 +27,9 @@ public final class GunAnimationSetCache {
             DEFINITION_CACHE = new IdentityHashMap<>();
     private static final Map<GltfModelCache.BakedGltfModel, Map<GunDefinition, Map<String, CompletableFuture<GunAnimationCache.AnimationSet>>>>
             DISPLAY_FRAMES = new IdentityHashMap<>();
-    private static final Map<ResourceLocation, CompletableFuture<GunAnimationCache.AnimationSet>> SOURCE_FUTURES =
+    private static final Map<Identifier, CompletableFuture<GunAnimationCache.AnimationSet>> SOURCE_FUTURES =
             new ConcurrentHashMap<>();
-    private static final Map<ResourceLocation, Long> SOURCE_FAILURES = new ConcurrentHashMap<>();
+    private static final Map<Identifier, Long> SOURCE_FAILURES = new ConcurrentHashMap<>();
     private static final java.util.concurrent.atomic.AtomicLong SOURCE_GENERATION =
             new java.util.concurrent.atomic.AtomicLong();
     private static final ExecutorService SOURCE_LOADER = Executors.newSingleThreadExecutor(runnable -> {
@@ -126,7 +126,7 @@ public final class GunAnimationSetCache {
     public static void prepareSources(GunDefinition definition) {
         if (definition == null) return;
         long generation = SOURCE_GENERATION.get();
-        for (ResourceLocation source : definition.animationSources()) {
+        for (Identifier source : definition.animationSources()) {
             var current = SOURCE_FUTURES.get(source);
             if (successful(current)) SOURCE_FAILURES.remove(source);
             else if (current != null && current.isDone()) SOURCE_FAILURES.putIfAbsent(source, System.nanoTime());
@@ -151,7 +151,7 @@ public final class GunAnimationSetCache {
     public static boolean sourcesReady(GunDefinition definition) {
         if (definition == null || definition.animationSources().isEmpty()) return true;
         prepareSources(definition);
-        for (ResourceLocation source : definition.animationSources()) {
+        for (Identifier source : definition.animationSources()) {
             CompletableFuture<GunAnimationCache.AnimationSet> future = SOURCE_FUTURES.get(source);
             if (future == null || !future.isDone() || future.isCompletedExceptionally()
                     || future.isCancelled() || future.join().isEmpty()) return false;
@@ -162,7 +162,7 @@ public final class GunAnimationSetCache {
     /** A failed/empty bank is distinct from an unfinished asynchronous decode. */
     public static String sourceFailureReason(GunDefinition definition) {
         if (definition == null) return "";
-        for (ResourceLocation source : definition.animationSources()) {
+        for (Identifier source : definition.animationSources()) {
             var future = SOURCE_FUTURES.get(source);
             if (future != null && future.isDone() && !successful(future)) {
                 return "Empty, unavailable or failed external animation source: " + source;
@@ -204,12 +204,12 @@ public final class GunAnimationSetCache {
 
     private static GunAnimationCache.AnimationSet load(GltfModelCache.BakedGltfModel model,
                                                         GunAnimationCache.AnimationSet embedded,
-                                                        List<ResourceLocation> configuredSources,
+                                                        List<Identifier> configuredSources,
                                                         Set<String> controllerClips) {
         Set<String> modelBones = new HashSet<>();
         model.nodeNames().forEach(modelBones::add);
         List<SourceAnimations> sources = new ArrayList<>();
-        for (ResourceLocation source : configuredSources) {
+        for (Identifier source : configuredSources) {
             try {
                 if (successful(SOURCE_FUTURES.get(source))) SOURCE_FAILURES.remove(source);
                 Long failed = SOURCE_FAILURES.get(source);
@@ -310,10 +310,10 @@ public final class GunAnimationSetCache {
         return Set.copyOf(clips);
     }
 
-    record SourceAnimations(ResourceLocation id, GunAnimationCache.AnimationSet animations) {
+    record SourceAnimations(Identifier id, GunAnimationCache.AnimationSet animations) {
     }
 
-    private record Key(GltfModelCache.BakedGltfModel model, List<ResourceLocation> sources,
+    private record Key(GltfModelCache.BakedGltfModel model, List<Identifier> sources,
                        Set<String> controllerClips) {
         private Key {
             sources = List.copyOf(sources);

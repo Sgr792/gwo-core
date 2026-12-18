@@ -1,5 +1,7 @@
 package com.sgr792.gwo.client;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -20,10 +22,10 @@ import com.sgr792.gwo.item.GunData;
 import com.sgr792.gwo.workbench.WorkbenchEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import java.util.List;
@@ -37,39 +39,45 @@ public final class WorkbenchTableModel {
         if (placing != null) placing.applyTable(context);
     }
 
-    public void render(WorkbenchEntity bench, PoseStack poses, MultiBufferSource buffers, int light) {
-        if (!(bench.getLevel() instanceof ClientLevel level)) return;
+    public interface Snapshot {
+        void submit(PoseStack poses, GwoGeometryBatch buffers, int light);
+    }
+
+    public Snapshot extract(WorkbenchEntity bench) {
+        if (!(bench.getLevel() instanceof ClientLevel level)) return null;
         var view = WorkbenchView.at(level, bench.getBlockPos());
         var stack = bench.displayedStack();
         var pickup = view != null && view.beginOutput(stack) ? view : null;
         if (stack.isEmpty() && view != null) stack = view.selection();
-        if (stack.isEmpty()) { displays.remove(bench); return; }
-        displays.computeIfAbsent(bench, ignored -> new Display())
-                .render(level, view, pickup, stack, poses, buffers, light);
+        if (stack.isEmpty()) { displays.remove(bench); return null; }
+        var display = displays.computeIfAbsent(bench, ignored -> new Display());
+        var selected = stack.copy();
+        float angle = view == null ? 0 : view.objectAngle();
+        return (poses, buffers, light) -> display.render(level, angle, pickup, selected, poses, buffers, light);
     }
 
     private final class Display {
         private final WorkbenchPreviewCamera camera = new WorkbenchPreviewCamera();
         private GunAnimationCache.AnimationSet idle = GunAnimationCache.empty();
         private ItemStack lastPart;
-        private ResourceLocation mesh, texture;
+        private Identifier mesh, texture;
         private float partLength;
         private GltfModelCache.BakedGltfModel baked;
         private ModelBounds bounds;
         private List<ModelBounds> partBounds = List.of();
         private static final List<ModelBounds> ICON_BOUNDS = List.of(new ModelBounds(-.5f,-.5f,-.05f,.5f,.5f,.05f));
 
-        void render(ClientLevel level, WorkbenchView view, WorkbenchView pickup, ItemStack stack,
-                    PoseStack poses, MultiBufferSource buffers, int light) {
+        void render(ClientLevel level, float angle, WorkbenchView pickup, ItemStack stack,
+                    PoseStack poses, GwoGeometryBatch buffers, int light) {
             poses.pushPose();
             try {
                 poses.translate(0, 15.84/16, -.065);
-                poses.mulPose(Axis.YP.rotationDegrees(WorkbenchPreviewCamera.TABLE_YAW + (view == null ? 0 : view.objectAngle())));
+                poses.rotate(Axis.YP.rotationDegrees(WorkbenchPreviewCamera.TABLE_YAW + angle));
                 if (stack.getItem() instanceof ContentWeaponItem) {
                     if (!gunReady(stack)) {
                         if (pickup != null) {
                             poses.translate(0, .025, 0);
-                            poses.mulPose(Axis.XP.rotationDegrees(-90));
+                            poses.rotate(Axis.XP.rotationDegrees(-90));
                             poses.scale(.36f, .36f, .36f);
                             pickup.recordOutput(poses.last().pose(), ICON_BOUNDS);
                             poses.translate(-.5f, -.5f, 0);
@@ -86,11 +94,13 @@ public final class WorkbenchTableModel {
                     } finally { placing = previous; }
                 } else if (!renderPart(stack, poses, buffers, light, pickup)) {
                     poses.translate(0,.025,0);
-                    poses.mulPose(Axis.XP.rotationDegrees(90));
+                    poses.rotate(Axis.XP.rotationDegrees(90));
                     poses.scale(partLength,partLength,partLength*.45f);
                     if (pickup != null) pickup.recordOutput(poses.last().pose(), ICON_BOUNDS);
-                    Minecraft.getInstance().getItemRenderer().renderStatic(stack,ItemDisplayContext.FIXED,light,
-                            OverlayTexture.NO_OVERLAY,poses,buffers,level,0);
+                    var item = new net.minecraft.client.renderer.item.ItemStackRenderState();
+                    Minecraft.getInstance().getItemModelResolver()
+                            .updateForTopItem(item, stack, ItemDisplayContext.FIXED, level, null, 0);
+                    buffers.submitItem(item, poses, light, OverlayTexture.NO_OVERLAY);
                 }
             } finally { poses.popPose(); }
         }
@@ -140,7 +150,7 @@ public final class WorkbenchTableModel {
             }
         }
 
-        private boolean renderPart(ItemStack stack, PoseStack poses, MultiBufferSource buffers, int light, WorkbenchView pickup) {
+        private boolean renderPart(ItemStack stack, PoseStack poses, GwoGeometryBatch buffers, int light, WorkbenchView pickup) {
             if (stack != lastPart) selectPart(stack);
             if (mesh == null || texture == null) return false;
             var model = GltfModelCache.getIfReady(mesh);
@@ -161,19 +171,19 @@ public final class WorkbenchTableModel {
             try {
                 poses.translate(0, thickness*scale*.5f, 0);
                 if (thickness < sy) {
-                    poses.mulPose((sx <= sz ? Axis.ZP : Axis.XP).rotationDegrees(90));
+                    poses.rotate((sx <= sz ? Axis.ZP : Axis.XP).rotationDegrees(90));
                 }
                 poses.scale(scale,scale,scale);
                 poses.translate(-(bounds.minX()+sx*.5f), -(bounds.minY()+sy*.5f), -(bounds.minZ()+sz*.5f));
                 if (pickup != null) pickup.recordOutput(poses.last().pose(), partBounds);
-                com.sgr792.gwo.compat.IrisCompat.preparePreloadedTexturePbr(Minecraft.getInstance().getTextureManager().getTexture(texture));
+                Minecraft.getInstance().getTextureManager().getTexture(texture);
                 if (model.hasNativeDrawable()) {
                     var previous = BufferedGltfModelRenderer.renderPass();
                     BufferedGltfModelRenderer.setRenderPass(GwoRenderPass.WORLD_ITEM);
                     try { return BufferedGltfModelRenderer.renderNativeRest(model,GltfRenderMaterial.of(texture),poses.last().pose(),light); }
                     finally { BufferedGltfModelRenderer.setRenderPass(previous); }
                 }
-                var vertices=buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
+                var vertices=buffers.getBuffer(RenderTypes.entityCutout(texture));
                 for(var triangle:model.triangles()){
                     vertex(vertices,poses.last(),triangle.a(),light);
                     vertex(vertices,poses.last(),triangle.b(),light);

@@ -18,9 +18,11 @@ final class GunAnimationDefinitionParser {
     }
 
     static Settings parse(JsonObject json, float animationFps) {
+        var graph = poseGraphSettings(json);
+        boolean legacyAim = needsAimTransition(json, graph);
         return new Settings(
-                animationController(json, animationFps),
-                poseGraphSettings(json),
+                animationController(json, animationFps, legacyAim),
+                legacyAim ? withAimTransition(graph) : graph,
                 animationCommands(json, animationFps),
                 fireAnimationSettings(json, animationFps));
     }
@@ -40,7 +42,36 @@ final class GunAnimationDefinitionParser {
         return Map.copyOf(commands);
     }
 
-    private static GunDefinition.AnimationController animationController(JsonObject json, float animationFps) {
+    // Some camera-anchored packs declare a continuous ADS action without routing
+    // its transitions to the pose graph. Respect explicit routing, including opt-outs.
+    private static boolean needsAimTransition(JsonObject json, GunDefinition.PoseGraphSettings graph) {
+        if (booleanValue(object(json, "aim_reference"), "enabled", true)) return false;
+        var action = object(object(object(json, "animation_machine"), "actions"), "aim");
+        if (!"continuous".equals(string(action, "type", "")) || !booleanValue(action, "visual", true)) return false;
+        var phases = object(action, "phase_states");
+        var channels = object(object(json, "animation_controller"), "channels");
+        if (!"ads_up".equals(string(phases, "enter", "")) || !"ads_down".equals(string(phases, "exit", ""))
+                || !"ads_hold".equals(string(phases, "loop", ""))
+                || !"ads_hold".equals(string(object(json, "paired_aim_actions"), "idle", ""))
+                || !channels.has("ads_up") || !channels.has("ads_down") || !channels.has("ads_hold")
+                || channels.has("ads_up_additive")) return false;
+        if (graph.layers().containsKey("aim_transition")) return false;
+        return graph.layers().values().stream().noneMatch(layer ->
+                "aim_transition".equals(layer.channel()) || layer.channels().contains("aim_transition"));
+    }
+
+    private static GunDefinition.PoseGraphSettings withAimTransition(GunDefinition.PoseGraphSettings graph) {
+        var layers = new HashMap<>(graph.layers());
+        // Above locomotion and sprint, below full-pose actions, reload and recoil.
+        layers.put("aim_transition", new GunDefinition.PoseGraphLayer(
+                "aim_transition", List.of("aim_transition"), "override", 85, true,
+                List.of(), List.of(), Map.of(), new int[] {0, 0, 1000, 1000}));
+        return new GunDefinition.PoseGraphSettings(graph.baseClip(), graph.defaultBlend(),
+                Map.copyOf(layers), graph.persistentLoops());
+    }
+
+    private static GunDefinition.AnimationController animationController(JsonObject json, float animationFps,
+                                                                         boolean legacyAim) {
         JsonObject object = object(json, "animation_controller");
         JsonObject channelsObject = object(object, "channels");
         Map<String, GunDefinition.AnimationChannel> channels = new HashMap<>();
@@ -58,17 +89,24 @@ final class GunAnimationDefinitionParser {
             if (!channelBlend.isBlank()) {
                 PoseReferenceSpace.require(channelBlend, "animation_controller channel " + name);
             }
+            // GWO samples ads_up by ADS progress and holds its endpoint until ads_down.
+            // A finite fade here would return the gun to idle while aim is still held.
+            boolean entering = legacyAim && "ads_up".equals(name);
+            boolean leaving = legacyAim && "ads_down".equals(name);
+            float fadeIn = decimal(channel, "fade_in", 0.0F, 0.0F, 30.0F);
+            float fadeOut = decimal(channel, "fade_out", 0.0F, 0.0F, 30.0F);
+            boolean hold = booleanValue(channel, "keep_last_frame", false);
             channels.put(name, new GunDefinition.AnimationChannel(
                     string(channel, "clip", name),
                     string(channel, "layer", "action"),
-                    decimal(channel, "fade_in", 0.0F, 0.0F, 30.0F),
-                    decimal(channel, "fade_out", 0.0F, 0.0F, 30.0F),
+                    leaving ? 0.0F : fadeIn,
+                    entering ? 0.0F : fadeOut,
                     booleanValue(channel, "loop", false),
                     stringList(channel, "bone_mask", List.of()),
                     booleanValue(channel, "lock_fire", false),
                     durationSeconds(channel, animationFps),
                     decimal(channel, "speed", 1.0F, 0.001F, 100.0F),
-                    booleanValue(channel, "keep_last_frame", false),
+                    entering || hold,
                     channel.has("sample_frame")
                             ? frameToSeconds(integer(channel, "sample_frame", 0, 0, 100000), animationFps)
                             : decimal(channel, "sample_time", 0.0F, 0.0F, 3600.0F),

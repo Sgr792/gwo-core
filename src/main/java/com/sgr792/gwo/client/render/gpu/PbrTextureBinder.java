@@ -1,29 +1,20 @@
 package com.sgr792.gwo.client.render.gpu;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.sgr792.gwo.compat.IrisCompat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.client.renderer.texture.TextureHandle;
 
 /** Performs the one supported Iris-tracked material texture binding sequence. */
 public final class PbrTextureBinder {
     private PbrTextureBinder() {}
 
-    public static int bindTrackedMaterial(GltfRenderMaterial material, ResourceLocation fallback) {
-        if (material == null) return 0;
-        // TextureTracker must know the base texture before setShaderTexture notifies Iris. Prime
-        // every authored sidecar first so cold resources cannot be assigned the flat fallback.
+    public static TextureHandle bindTrackedMaterial(GltfRenderMaterial material, Identifier fallback) {
+        if (material == null) return Minecraft.getInstance().getTextureManager().getTexture(fallback);
+        // TextureProvider2d loads material resources. BoneDraw binds the authored maps to
+        // the pass itself, so an Iris texture manager never receives a native GL id.
         var textureManager = Minecraft.getInstance().getTextureManager();
-        if (material.diffuse() != null) {
-            var baseTexture = textureManager.getTexture(material.diffuse());
-            IrisCompat.preparePreloadedTexturePbr(baseTexture);
-        }
         if (material.normal() != null) textureManager.getTexture(material.normal());
         if (material.specular() != null) textureManager.getTexture(material.specular());
-
-        // Iris owns auxiliary PBR units. Only notify it through the tracked diffuse binding;
-        // a following raw GL bind would desynchronise the selected PBR holder.
-        RenderSystem.setShaderTexture(0, material.textureOrDefault(0, fallback));
-        return 1;
+        return textureManager.getTexture(material.textureOrDefault(0, fallback));
     }
 }

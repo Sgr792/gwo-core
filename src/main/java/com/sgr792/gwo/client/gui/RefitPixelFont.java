@@ -2,12 +2,12 @@ package com.sgr792.gwo.client.gui;
 
 import com.sgr792.gwo.mixin.FontAccessor;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.util.FormattedCharSequence;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
+import org.joml.Matrix3x2f;
+import org.joml.Vector2f;
 
 /**
  * Uses the original Minecraft font sets while preventing the refit canvas' fractional scale from
@@ -21,7 +21,7 @@ final class RefitPixelFont extends Font {
     private boolean canvasActive;
 
     private RefitPixelFont(FontAccessor source) {
-        super(source::gwo$getFontSet, false);
+        super(source.gwo$provider());
     }
 
     static Font wrap(Font source) {
@@ -90,36 +90,29 @@ final class RefitPixelFont extends Font {
         return super.plainSubstrByWidth(text, physicalWidth(maxWidth), fromEnd);
     }
 
-    @Override
-    public int drawInBatch(String text, float x, float y, int color, boolean shadow,
-                           Matrix4f matrix, MultiBufferSource buffers, DisplayMode mode,
-                           int backgroundColor, int packedLight) {
-        return super.drawInBatch(text, x, y, color, shadow, pixelMatrix(matrix, x, y),
-                buffers, mode, backgroundColor, packedLight);
+    static void centeredText(GuiGraphicsExtractor gui, Font font, String label, int x, int y, int color) {
+        text(gui, font, label, x - font.width(label) / 2, y, color, true);
     }
 
-    @Override
-    public int drawInBatch(String text, float x, float y, int color, boolean shadow,
-                           Matrix4f matrix, MultiBufferSource buffers, DisplayMode mode,
-                           int backgroundColor, int packedLight, boolean inverseDepth) {
-        return super.drawInBatch(text, x, y, color, shadow, pixelMatrix(matrix, x, y),
-                buffers, mode, backgroundColor, packedLight, inverseDepth);
+    static void centeredText(GuiGraphicsExtractor gui, Font font, Component label, int x, int y, int color) {
+        text(gui, font, label, x - font.width(label) / 2, y, color, true);
     }
 
-    @Override
-    public int drawInBatch(Component text, float x, float y, int color, boolean shadow,
-                           Matrix4f matrix, MultiBufferSource buffers, DisplayMode mode,
-                           int backgroundColor, int packedLight) {
-        return super.drawInBatch(text, x, y, color, shadow, pixelMatrix(matrix, x, y),
-                buffers, mode, backgroundColor, packedLight);
+    static void text(GuiGraphicsExtractor gui, Font font, String label, int x, int y, int color, boolean shadow) {
+        if (label != null) text(gui, font, Component.literal(label), x, y, color, shadow);
     }
 
-    @Override
-    public int drawInBatch(FormattedCharSequence text, float x, float y, int color, boolean shadow,
-                           Matrix4f matrix, MultiBufferSource buffers, DisplayMode mode,
-                           int backgroundColor, int packedLight) {
-        return super.drawInBatch(text, x, y, color, shadow, pixelMatrix(matrix, x, y),
-                buffers, mode, backgroundColor, packedLight);
+    static void text(GuiGraphicsExtractor gui, Font font, Component label, int x, int y, int color, boolean shadow) {
+        var pose = gui.pose();
+        pose.pushMatrix();
+        try {
+            if (font instanceof RefitPixelFont pixel && pixel.canvasActive) {
+                pose.set(pixel.pixelMatrix(pose, x, y));
+            }
+            gui.text(font, label, x, y, color, shadow);
+        } finally {
+            pose.popMatrix();
+        }
     }
 
     private int physicalWidth(int logicalWidth) {
@@ -127,25 +120,23 @@ final class RefitPixelFont extends Font {
         return Math.max(0, (int) Math.floor(logicalWidth * canvasScale / glyphScale));
     }
 
-    private Matrix4f pixelMatrix(Matrix4f matrix, float x, float y) {
+    private Matrix3x2f pixelMatrix(Matrix3x2f matrix, float x, float y) {
         if (!canvasActive) return matrix;
-        Vector3f originalOrigin = matrix.transformPosition(x, y, 0.0F, new Vector3f());
+        Vector2f originalOrigin = matrix.transformPosition(x, y, new Vector2f());
         float currentMatrixScale = (float) Math.sqrt(matrix.m00() * matrix.m00()
-                + matrix.m01() * matrix.m01() + matrix.m02() * matrix.m02());
+                + matrix.m01() * matrix.m01());
         // The GUI projection applies its scale after this matrix. Quantize in framebuffer
         // pixels so changing Minecraft's GUI scale cannot enlarge text inside fixed cards.
         float physicalScale = Math.max(0.001F, currentMatrixScale * guiScale);
         float correction = framebufferGlyphScale(physicalScale) / physicalScale;
-        Matrix4f crisp = new Matrix4f(matrix);
-        crisp.m00(crisp.m00() * correction);
-        crisp.m01(crisp.m01() * correction);
-        crisp.m02(crisp.m02() * correction);
-        crisp.m10(crisp.m10() * correction);
-        crisp.m11(crisp.m11() * correction);
-        crisp.m12(crisp.m12() * correction);
-        Vector3f correctedOrigin = crisp.transformPosition(x, y, 0.0F, new Vector3f());
-        crisp.m30(crisp.m30() + Math.round(originalOrigin.x * guiScale) / guiScale - correctedOrigin.x);
-        crisp.m31(crisp.m31() + Math.round(originalOrigin.y * guiScale) / guiScale - correctedOrigin.y);
+        Matrix3x2f crisp = new Matrix3x2f(matrix);
+        crisp.m00 = crisp.m00() * correction;
+        crisp.m01 = crisp.m01() * correction;
+        crisp.m10 = crisp.m10() * correction;
+        crisp.m11 = crisp.m11() * correction;
+        Vector2f correctedOrigin = crisp.transformPosition(x, y, new Vector2f());
+        crisp.m20 = crisp.m20() + Math.round(originalOrigin.x * guiScale) / guiScale - correctedOrigin.x;
+        crisp.m21 = crisp.m21() + Math.round(originalOrigin.y * guiScale) / guiScale - correctedOrigin.y;
         return crisp;
     }
 }

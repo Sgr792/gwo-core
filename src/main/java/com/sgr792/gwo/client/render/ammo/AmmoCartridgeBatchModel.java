@@ -1,5 +1,7 @@
 package com.sgr792.gwo.client.render.ammo;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.sgr792.gwo.client.GltfModelCache;
@@ -13,8 +15,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -99,7 +101,7 @@ public final class AmmoCartridgeBatchModel {
 
     /** Renders packed visible matrices; unused virtual bones remain outside the draw range. */
     public boolean render(List<Matrix4f> matrices, PoseStack.Pose gunPose,
-                          MultiBufferSource buffers, int packedLight, int packedOverlay) {
+                          GwoGeometryBatch buffers, int packedLight, int packedOverlay) {
         if (!valid() || matrices == null || matrices.isEmpty() || gunPose == null || buffers == null) return false;
         int visible = Math.min(matrices.size(), instanceBones.size());
         if (visible <= 0) return false;
@@ -130,7 +132,7 @@ public final class AmmoCartridgeBatchModel {
                     this, batch, material, gunPose.pose(), packedLight,
                     boneName -> transforms.getOrDefault(boneName, new Matrix4f()),
                     (boneName, meshName) -> transforms.containsKey(boneName),
-                    RenderType.entityCutoutNoCull(material.diffuse()));
+                    RenderTypes.entityCutout(material.diffuse()));
             if (rendered) return true;
         }
         renderCpu(transforms, gunPose, buffers, packedLight, packedOverlay, material);
@@ -138,17 +140,19 @@ public final class AmmoCartridgeBatchModel {
     }
 
     private void renderCpu(Map<String, Matrix4f> transforms, PoseStack.Pose gunPose,
-                           MultiBufferSource buffers, int packedLight, int packedOverlay,
+                           GwoGeometryBatch buffers, int packedLight, int packedOverlay,
                            GltfRenderMaterial material) {
-        VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutoutNoCull(material.diffuse()));
+        VertexConsumer consumer = buffers.getBuffer(RenderTypes.entityCutout(material.diffuse()));
         PoseStack poseStack = new PoseStack();
         for (String boneName : instanceBones) {
             Matrix4f transform = transforms.get(boneName);
             if (transform == null) continue;
             poseStack.last().pose().set(gunPose.pose()).mul(transform);
             PoseStack.Pose pose = poseStack.last();
+            int corner = 0;
             for (BoneVertex vertex : sourceVertices) {
                 emit(consumer, pose, vertex, packedLight, packedOverlay);
+                if (++corner % 3 == 0) emit(consumer, pose, vertex, packedLight, packedOverlay);
             }
         }
     }

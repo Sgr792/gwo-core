@@ -46,7 +46,7 @@ public final class ServerMeleeSystem {
         GunDefinition.MeleeSettings settings = definition.melee();
         if (settings == null || !settings.enabled() || player.isSpectator() || !player.isAlive()) return false;
         if (GunCooldowns.isActionLocked(player, gun)) return false;
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = player.level().getServer();
         if (server == null) return false;
         int nowTick = server.getTickCount();
         if (nowTick < COOLDOWN_UNTIL_TICK.getOrDefault(player.getUUID(), 0)) return false;
@@ -115,7 +115,7 @@ public final class ServerMeleeSystem {
                             false, integrationHit.getDamage(), aliveBefore && (!target.isAlive() || target.isDeadOrDying())));
             target.knockback(knockback,
                     Math.sin(Math.toRadians(player.getYRot())),
-                    -Math.cos(Math.toRadians(player.getYRot())));
+                    -Math.cos(Math.toRadians(player.getYRot())), player.damageSources().playerAttack(player), integrationHit.getDamage());
             damagedAny = true;
         }
         if (damagedAny) player.causeFoodExhaustion(0.1F);
@@ -130,7 +130,7 @@ public final class ServerMeleeSystem {
     static boolean damageAndNotify(LivingEntity target, DamageSource source, float damage,
                                    long eventId, Consumer<HitFeedbackPayload> feedback) {
         boolean aliveBefore = target.isAlive();
-        boolean damaged = target.hurt(source, damage);
+        boolean damaged = target.hurtOrSimulate(source, damage);
         if (!damaged) return false;
         boolean killed = aliveBefore && (!target.isAlive() || target.isDeadOrDying());
         feedback.accept(new HitFeedbackPayload(eventId, target.getId(),

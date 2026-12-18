@@ -24,7 +24,7 @@ import com.sgr792.gwo.modular.HybridSightState;
 import com.sgr792.gwo.runtime.MechanicalWeaponSnapshot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -40,7 +40,7 @@ public final class ClientPayloadHandlers {
     /** All bindings are checked by javac; no endpoint is resolved by a class or method name. */
     static ClientPayloadDispatcher createDispatcher() {
         return ClientPayloadDispatcher.builder()
-                .bind(ModPayloads.OpenDummySettingsPayload.class, payload -> Minecraft.getInstance().setScreen(
+                .bind(ModPayloads.OpenDummySettingsPayload.class, payload -> Minecraft.getInstance().gui.setScreen(
                         new com.sgr792.gwo.client.gui.DummySettingsScreen(payload.entityId(), payload.maxHealth())))
                 .bind(ModPayloads.ContentRecheckPayload.class, payload -> ClientEvents.recheckContent(payload.generation()))
                 .bind(ModPayloads.AnimationTaskPayload.class, ClientPayloadHandlers::handleAnimationTask)
@@ -137,8 +137,8 @@ public final class ClientPayloadHandlers {
         if (!gun.isEmpty()) {
             GunData.applyAuthoritativeState(gun, snapshot.ammo(), snapshot.capacity(),
                     snapshot.fireModeOrdinal(), snapshot.modifyId(),
-                    ResourceLocation.tryParse(snapshot.loadedAmmoId()),
-                    ResourceLocation.tryParse(snapshot.selectedAmmoId()),
+                    Identifier.tryParse(snapshot.loadedAmmoId()),
+                    Identifier.tryParse(snapshot.selectedAmmoId()),
                     snapshot.chamberLoaded(), snapshot.cycleRequired());
             if (payload.leftAmmo() >= 0 && payload.rightAmmo() >= 0) {
                 com.sgr792.gwo.client.runtime.ClientDualAmmoPrediction.reloaded(payload.identityId());
@@ -203,10 +203,10 @@ public final class ClientPayloadHandlers {
             GwoClientSoundManager.stopRemoteFireTail(payload.entityId());
             return;
         }
-        ResourceLocation soundId = ResourceLocation.tryParse(payload.soundName());
+        Identifier soundId = Identifier.tryParse(payload.soundName());
         if (soundId == null) return;
         GwoClientSoundManager.playRemoteFireTail(payload.entityId(),
-                BuiltInRegistries.SOUND_EVENT.get(soundId), payload.volume(), payload.pitch());
+                BuiltInRegistries.SOUND_EVENT.getValue(soundId), payload.volume(), payload.pitch());
     }
 
     public static void handleEnergyImpact(ModPayloads.EnergyImpactPayload payload) {
@@ -215,13 +215,13 @@ public final class ClientPayloadHandlers {
         if (mc.level == null || mc.player == null || !Double.isFinite(p.x) || !Double.isFinite(p.y)
                 || !Double.isFinite(p.z) || mc.player.distanceToSqr(p) > 48 * 48) return;
         // End-rod sprites are full-bright; short lifetime and a four-particle cap keep impacts cheap.
-        int count = mc.options.particles().get() == net.minecraft.client.ParticleStatus.MINIMAL ? 1 : 4;
+        int count = mc.options.particles().get() == net.minecraft.server.level.ParticleStatus.MINIMAL ? 1 : 4;
         for (int i=0;i<count;i++) {
-            var random=mc.level.random;
+            var random=mc.level.getRandom();
             var particle=mc.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.END_ROD,
                     p.x,p.y,p.z,(random.nextDouble()-.5)*.12,(random.nextDouble()-.5)*.12,(random.nextDouble()-.5)*.12);
             if(particle != null) {
-                particle.setColor(((payload.color()>>16)&255)/255F,((payload.color()>>8)&255)/255F,(payload.color()&255)/255F);
+                if (particle instanceof net.minecraft.client.particle.SingleQuadParticle quad) quad.setColor(((payload.color()>>16)&255)/255F,((payload.color()>>8)&255)/255F,(payload.color()&255)/255F);
                 particle.setLifetime(5+random.nextInt(4));
                 particle.scale(.5F);
             }

@@ -1,18 +1,27 @@
 package com.sgr792.gwo.client.render.scope;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.google.common.reflect.TypeToken;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.*;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.sgr792.gwo.client.GltfModelCache;
 import com.sgr792.gwo.client.camera.GunWeaponStatus;
+import com.sgr792.gwo.client.render.GwoRenderTypes;
+import com.sgr792.gwo.client.render.HandProjection;
 import com.sgr792.gwo.client.render.context.GunRenderContext;
-import com.sgr792.gwo.client.render.gpu.GwoShaders;
+import com.sgr792.gwo.client.render.fx.PostPipeline;
+import com.sgr792.gwo.client.render.gpu.BoneUniforms;
 import com.sgr792.gwo.compat.IrisCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
-import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.neoforged.api.distmarker.Dist;
@@ -20,178 +29,95 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import java.util.ArrayList;
+import net.neoforged.neoforge.client.renderstate.RegisterRenderStateModifiersEvent;
 import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
 
-/** A world-space heat silhouette and a pre-hand world snapshot, composited inside the real lens stencil. */
 @EventBusSubscriber(modid = "gwo", value = Dist.CLIENT)
 public final class ThermalSightRenderer {
-    private static TextureTarget bodies;
-    private static TextureTarget scene;
+    private static final ContextKey<Boolean> HEAT = new ContextKey<>(Identifier.fromNamespaceAndPath("gwo", "heat"));
+    private static TextureTarget bodies, scene;
     private static final ThermalForegroundDepth foreground = new ThermalForegroundDepth();
-    private static ByteBufferBuilder bodyVertices;
-    private static boolean collecting, ready;
+    private static SubmitNodeStorage pendingBodies;
+    private static boolean ready;
     private static ScopeStencilRenderer.Target pendingLens;
     private static float pendingOpacity;
-    private record Body(MeshData mesh, ResourceLocation texture, Matrix4f view, Matrix4f projection) {}
-    private static final ArrayList<Body> pendingBodies = new ArrayList<>();
-
     private ThermalSightRenderer() {}
 
-    @SubscribeEvent
-    public static void onStage(RenderLevelStageEvent event) {
-        var stage = event.getStage();
-        if (stage != RenderLevelStageEvent.Stage.AFTER_SKY && stage != RenderLevelStageEvent.Stage.AFTER_ENTITIES
-                && stage != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
-        if (IrisCompat.isRenderingShadowPass()) return;
-        Minecraft mc = Minecraft.getInstance();
-        RenderTarget main = mc.getMainRenderTarget();
-        if (stage == RenderLevelStageEvent.Stage.AFTER_SKY) {
-            ready = false;
-            pendingLens = null;
-            foreground.resetFrame();
-            clearPendingBodies();
-            collecting = mc.player != null && mc.screen == null && mc.options.getCameraType().isFirstPerson()
-                    && GunWeaponStatus.INSTANCE.thermalSightActive() && GwoShaders.thermalLens() != null
-                    && GwoShaders.thermalMask() != null && main.width > 0 && main.height > 0;
-            if (!collecting) return;
-            int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-            int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-            try {
-                if (bodies == null || bodies.width != main.width || bodies.height != main.height
-                        || scene.isStencilEnabled() != main.isStencilEnabled()) {
-                    releaseTargets();
-                    bodies = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
-                    scene = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
-                    if (main.isStencilEnabled()) scene.enableStencil();
-                    bodies.setClearColor(0, 0, 0, 0);
-                }
-                bodies.clear(Minecraft.ON_OSX);
-            } finally {
-                restoreTargets(read, draw);
-            }
-        } else if (collecting && stage == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
-            if (IrisCompat.isShaderPackInUse()) {
-                // Iris draws its hand within the world pipeline. Save the world's depth
-                // while it still represents terrain and entities at world projection.
-                copyScene(main, GL11.GL_DEPTH_BUFFER_BIT);
-                ready = true;
-            }
-        } else if (collecting && stage == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
-            collecting = false;
-            if (!IrisCompat.isShaderPackInUse()) {
-                copyScene(main, GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
-                ready = true;
-            }
-        }
+    // NeoForge resets render data after vanilla extraction, immediately before invoking modifiers.
+    public static void registerState(RegisterRenderStateModifiersEvent event) {
+        event.registerEntityModifier(new TypeToken<LivingEntityRenderer<LivingEntity, LivingEntityRenderState, ?>>() {},
+                (entity, state) -> {
+                    if (entity.isAlive() && !entity.isInvisible() && !entity.isSpectator()
+                            && !(entity instanceof ArmorStand) && entity != Minecraft.getInstance().getCameraEntity()) {
+                        state.setRenderData(HEAT, true);
+                    }
+                });
     }
 
-    private static void copyScene(RenderTarget main, int buffers) {
-        int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        try {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, scene.frameBufferId);
-            GL30.glBlitFramebuffer(0, 0, main.width, main.height, 0, 0, scene.width, scene.height,
-                    buffers, GL11.GL_NEAREST);
-        } finally {
-            restoreTargets(read, draw);
-        }
+    public static boolean shouldCapture(LivingEntityRenderState state) {
+        return collecting() && Boolean.TRUE.equals(state.getRenderData(HEAT));
+    }
+
+    // Entity submission now precedes AfterSky. Start collection before LevelRenderer.render.
+    public static void beginLevel() {
+        ready = false;
+        pendingLens = null;
+        foreground.resetFrame();
+        var mc = Minecraft.getInstance();
+        pendingBodies = mc.player != null && mc.gui.screen() == null && mc.options.getCameraType().isFirstPerson()
+                && GunWeaponStatus.INSTANCE.thermalSightActive() ? new SubmitNodeStorage() : null;
     }
 
     public static boolean collecting() {
-        return collecting && !IrisCompat.isRenderingShadowPass();
+        return pendingBodies != null && RenderSystem.isRenderingLevel && !IrisCompat.isRenderingShadowPass();
     }
 
-    public static <T extends LivingEntity> void captureBody(T entity, EntityModel<T> model,
-                                                           ResourceLocation texture, PoseStack pose) {
-        if (!entity.isAlive() || entity.isInvisible() || entity.isSpectator()
-                || entity instanceof ArmorStand || entity == Minecraft.getInstance().getCameraEntity()) return;
-        if (bodyVertices == null) bodyVertices = new ByteBufferBuilder(65536);
-        var buffer = new BufferBuilder(bodyVertices, VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
-        model.renderToBuffer(pose, buffer, 0, 0, -1);
-        var mesh = buffer.build();
-        if (mesh == null) return;
-        if (IrisCompat.isShaderPackInUse()) {
-            // Animated model instances are reused between entities. Keep their posed vertices
-            // and camera matrices until the shader pack has finished its world passes.
-            pendingBodies.add(new Body(mesh, texture, new Matrix4f(RenderSystem.getModelViewMatrix()),
-                    new Matrix4f(RenderSystem.getProjectionMatrix())));
-            return;
+    public static <S extends LivingEntityRenderState> void captureBody(S state, EntityModel<? super S> model,
+                                                                      Identifier texture, PoseStack pose) {
+        pendingBodies.submitModel(model, state, pose, GwoRenderTypes.thermal(texture), state.lightCoords, 0, 0);
+    }
+
+    @SubscribeEvent
+    public static void onStage(RenderLevelStageEvent.AfterLevel event) {
+        if (pendingBodies == null || IrisCompat.isRenderingShadowPass()) return;
+        var nodes = pendingBodies;
+        pendingBodies = null;
+        var game = Minecraft.getInstance().gameRenderer;
+        var main = game.mainRenderTarget();
+        if (main.width <= 0 || main.height <= 0) return;
+        if (bodies == null || bodies.width != main.width || bodies.height != main.height) {
+            releaseTargets();
+            bodies = new TextureTarget("GWO heat", main.width, main.height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+            scene = new TextureTarget("GWO cold", main.width, main.height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
         }
-        drawBodyMask(() -> {
-            RenderSystem.setShaderTexture(0, texture);
-            BufferUploader.drawWithShader(mesh);
-        });
-    }
-
-    private static void clearPendingBodies() {
-        for (var body : pendingBodies) body.mesh().close();
-        pendingBodies.clear();
-    }
-
-    private static void drawBodyMask(Runnable submit) {
-        int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST), cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND), writeDepth = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-        int depthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
-        ShaderInstance previous = RenderSystem.getShader();
-        int texture0 = RenderSystem.getShaderTexture(0);
-        try {
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, bodies.frameBufferId);
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthFunc(GL11.GL_LEQUAL);
-            RenderSystem.depthMask(true);
-            RenderSystem.disableBlend();
-            RenderSystem.disableCull();
-            RenderSystem.setShader(GwoShaders::thermalMask);
-            submit.run();
+        scene.copyDepthFrom(main);
+        scene.copyColorFrom(main);
+        var device = RenderSystem.getDevice();
+        device.createCommandEncoder().clearColorAndDepthTextures(bodies.getColorTexture(), new org.joml.Vector4f(0.0F),
+                bodies.getDepthTexture(), 0.0);
+        var view = RenderSystem.getModelViewStack();
+        view.pushMatrix().set(event.getModelViewMatrix());
+        try (var frame = game.featureRenderDispatcher().prepareFrame(nodes);
+             var pass = device.createCommandEncoder().createRenderPass(() -> "GWO heat mask",
+                     RenderPassLayouts.COLOR_DEPTH, bodies.getColorTextureView(), bodies.getDepthTextureView())) {
+            RenderSystem.bindDefaultUniforms(pass);
+            FeatureRenderDispatcher.renderAllFeatures(pass, frame);
         } finally {
-            RenderSystem.setShader(() -> previous);
-            RenderSystem.setShaderTexture(0, texture0);
-            RenderSystem.depthMask(writeDepth);
-            RenderSystem.depthFunc(depthFunc);
-            if (!depth) RenderSystem.disableDepthTest();
-            if (cull) RenderSystem.enableCull();
-            if (blend) RenderSystem.enableBlend();
-            restoreTargets(read, draw);
+            view.popMatrix();
         }
-    }
-
-    private static void drawQueuedBodies() {
-        var shader = GwoShaders.thermalMask();
-        for (var body : pendingBodies) {
-            RenderSystem.setShaderTexture(0, body.texture());
-            shader.setDefaultUniforms(VertexFormat.Mode.QUADS, body.view(), body.projection(),
-                    Minecraft.getInstance().getWindow());
-            shader.apply();
-            try {
-                BufferUploader.draw(body.mesh());
-            } finally {
-                shader.clear();
-            }
-        }
+        ready = true;
     }
 
     public static void renderLens(GltfModelCache.BakedGltfModel model, String stencilNode,
                                   GunRenderContext context, float opacity) {
-        if ((!ready && !collecting) || GwoShaders.thermalLens() == null || IrisCompat.isRenderingShadowPass()) return;
-        var view = new org.joml.Matrix4f(RenderSystem.getModelViewMatrix()).mul(context.poseStack().last().pose());
-        var projection = RenderSystem.getProjectionMatrix();
-        var target = model.hasNativePose()
+        if (!ready || IrisCompat.isRenderingShadowPass()) return;
+        var view = new Matrix4f(context.poseStack().last().pose());
+        var projection = HandProjection.matrix();
+        pendingLens = model.hasNativePose()
                 ? ScopeStencilRenderer.nativeTarget(model, stencilNode, view, projection, false)
                 : new ScopeStencilRenderer.Target(ScopeStencilRenderer.projectVertices(model, stencilNode, view, projection), false);
-        if (IrisCompat.isShaderPackInUse()) {
-            pendingLens = target;
-            pendingOpacity = opacity;
-            foreground.begin(target);
-            return;
-        }
-        IrisCompat.flush(context.buffers());
-        drawLens(target, opacity, false);
+        pendingOpacity = opacity;
+        foreground.begin(pendingLens);
     }
 
     public static void afterOpaqueWeapon() {
@@ -201,91 +127,41 @@ public final class ThermalSightRenderer {
     public static void compositeAfterShaders() {
         var target = pendingLens;
         pendingLens = null;
-        if (target == null || !ready || !foreground.ready()) return;
+        if (target == null || !ready) return;
         var mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen != null || !mc.options.getCameraType().isFirstPerson()
+        if (mc.player == null || mc.gui.screen() != null || !mc.options.getCameraType().isFirstPerson()
                 || !GunWeaponStatus.INSTANCE.thermalSightActive()) return;
-        var main = mc.getMainRenderTarget();
+        var main = mc.gameRenderer.mainRenderTarget();
         if (main.width != scene.width || main.height != scene.height) return;
-        // The Iris final pass has now resolved color grading, lighting and the hand.
-        // Read into a separate texture before masking and writing the finished image.
-        copyScene(main, GL11.GL_COLOR_BUFFER_BIT);
-        if (!pendingBodies.isEmpty()) {
-            try {
-                drawBodyMask(ThermalSightRenderer::drawQueuedBodies);
-            } finally {
-                clearPendingBodies();
-            }
-        }
-        int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        if (IrisCompat.isShaderPackInUse()) scene.copyColorFrom(main);
+        var lens = ScopeStencilRenderer.begin(target, true);
+        if (lens == null) return;
         try {
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, main.frameBufferId);
-            drawLens(target, pendingOpacity, true);
+            var device = RenderSystem.getDevice();
+            var params = BoneUniforms.write(device, device.createCommandEncoder(), 32, b -> {
+                foreground.region(b);
+                b.putFloat(16, 1).putFloat(20, 1).putFloat(24, 1).putFloat(28, pendingOpacity);
+            });
+            PostPipeline.THERMAL.draw(main.getColorTextureView(), params, scene.getColorTextureView(),
+                    scene.getDepthTextureView(), bodies.getColorTextureView(), bodies.getDepthTextureView(),
+                    foreground.depth(0, scene), foreground.depth(1, scene), lens.mask());
         } finally {
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
+            ScopeStencilRenderer.end(lens);
         }
     }
 
-    private static void drawLens(ScopeStencilRenderer.Target target, float opacity, boolean late) {
-        var pass = ScopeStencilRenderer.begin(target, true);
-        if (pass == null) return;
-        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
-        ShaderInstance previous = RenderSystem.getShader();
-        int[] textures = new int[6];
-        for (int i = 0; i < textures.length; i++) textures[i] = RenderSystem.getShaderTexture(i);
-        try {
-            RenderSystem.disableDepthTest();
-            RenderSystem.depthMask(false);
-            RenderSystem.disableCull();
-            composite(opacity, late);
-        } finally {
-            for (int i = 0; i < textures.length; i++) RenderSystem.setShaderTexture(i, textures[i]);
-            RenderSystem.setShaderColor(1, 1, 1, 1);
-            RenderSystem.setShader(() -> previous);
-            if (!blend) RenderSystem.disableBlend();
-            ScopeStencilRenderer.end(pass);
-        }
-    }
-
-    private static void composite(float opacity, boolean late) {
-        RenderSystem.setShader(GwoShaders::thermalLens);
-        RenderSystem.setShaderTexture(0, scene.getColorTextureId());
-        RenderSystem.setShaderTexture(1, scene.getDepthTextureId());
-        RenderSystem.setShaderTexture(2, bodies.getColorTextureId());
-        RenderSystem.setShaderTexture(3, bodies.getDepthTextureId());
-        foreground.bind(GwoShaders.thermalLens(), late, scene.getDepthTextureId());
-        RenderSystem.setShaderColor(1, 1, 1, opacity);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        var quad = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        quad.addVertex(-1, -1, 0).setUv(0, 0);
-        quad.addVertex(1, -1, 0).setUv(1, 0);
-        quad.addVertex(1, 1, 0).setUv(1, 1);
-        quad.addVertex(-1, 1, 0).setUv(0, 1);
-        BufferUploader.drawWithShader(quad.buildOrThrow());
-    }
-
-    private static void restoreTargets(int read, int draw) {
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
-    }
-
-    private static void releaseTargets() {
+    public static void releaseTargets() {
         foreground.close();
         if (bodies != null) bodies.destroyBuffers();
         if (scene != null) scene.destroyBuffers();
-        bodies = null;
-        scene = null;
+        bodies = scene = null;
     }
 
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ready = false;
-        collecting = false;
+        pendingBodies = null;
         pendingLens = null;
-        clearPendingBodies();
         releaseTargets();
-        if (bodyVertices != null) bodyVertices.close();
-        bodyVertices = null;
     }
 }

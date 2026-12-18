@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Adds channel/stage context without changing any wire bytes or swallowing codec failures. */
 final class PayloadCodecDiagnostics {
@@ -16,7 +16,7 @@ final class PayloadCodecDiagnostics {
 
     private PayloadCodecDiagnostics() {}
 
-    static <B extends ByteBuf, P> StreamCodec<B, P> wrap(ResourceLocation id, String direction,
+    static <B extends ByteBuf, P> StreamCodec<B, P> wrap(Identifier id, String direction,
                                                         StreamCodec<? super B, P> codec) {
         AtomicLong nextLog = new AtomicLong();
         return wrap(id, direction, codec, (failure, cause) -> {
@@ -30,7 +30,7 @@ final class PayloadCodecDiagnostics {
         });
     }
 
-    static <B extends ByteBuf, P> StreamCodec<B, P> wrap(ResourceLocation id, String direction,
+    static <B extends ByteBuf, P> StreamCodec<B, P> wrap(Identifier id, String direction,
             StreamCodec<? super B, P> codec, BiConsumer<Failure, Throwable> reporter) {
         Objects.requireNonNull(id);
         Objects.requireNonNull(direction);
@@ -72,7 +72,7 @@ final class PayloadCodecDiagnostics {
         }
     }
 
-    record Failure(ResourceLocation channel, String direction, String stage,
+    record Failure(Identifier channel, String direction, String stage,
                    int processedBytes, int readableBytes) {
         String message() {
             return "GWO payload " + channel + " " + direction + " " + stage

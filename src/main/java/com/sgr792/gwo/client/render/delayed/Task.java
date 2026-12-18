@@ -1,11 +1,8 @@
 package com.sgr792.gwo.client.render.delayed;
 
 import java.util.function.Consumer;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-@OnlyIn(Dist.CLIENT)
 public final class Task {
     private int continueFrameCount;
     private final Consumer<RenderLevelStageEvent> task;

@@ -1,7 +1,7 @@
 package com.sgr792.gwo.modular;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 
@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 public interface IModular {
-    ResourceLocation id();
+    Identifier id();
 
     default float weight() {
         return 0.0F;

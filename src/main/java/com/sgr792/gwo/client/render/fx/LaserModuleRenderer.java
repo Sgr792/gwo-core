@@ -2,7 +2,6 @@ package com.sgr792.gwo.client.render.fx;
 import static com.sgr792.gwo.content.ModuleStateValues.bool;
 import static com.sgr792.gwo.content.ModuleStateValues.decimal;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.sgr792.gwo.client.animation.RuntimeGunState;
 import com.sgr792.gwo.client.camera.GunWeaponStatus;
 import com.sgr792.gwo.client.render.context.GunRenderContext;
@@ -124,7 +123,7 @@ public final class LaserModuleRenderer {
         Vector3f view = marker.modelMatrix().getTranslation(new Vector3f());
         context.poseStack().last().pose().transformPosition(view);
         if (view.z >= -1.0E-5F) return;
-        RenderSystem.getProjectionMatrix().transformProject(view);
+        com.sgr792.gwo.client.render.HandProjection.matrix().transformProject(view);
         LaserReticle.capture(view.x, view.y);
     }
 

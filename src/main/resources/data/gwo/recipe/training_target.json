@@ -7,15 +7,9 @@
     "IRI"
   ],
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "T": {
-      "item": "minecraft:target"
-    },
-    "R": {
-      "item": "minecraft:redstone"
-    }
+    "I": "minecraft:iron_ingot",
+    "T": "minecraft:target",
+    "R": "minecraft:redstone"
   },
   "result": {
     "id": "gwo:training_target",

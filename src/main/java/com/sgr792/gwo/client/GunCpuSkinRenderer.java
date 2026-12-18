@@ -11,8 +11,8 @@ import com.sgr792.gwo.client.runtime.ClientModuleTreeCache;
 import com.sgr792.gwo.content.GunDefinition;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.world.item.ItemDisplayContext;
 import java.util.HashMap;
 import java.util.Map;
@@ -32,7 +32,7 @@ final class GunCpuSkinRenderer {
                                                ItemDisplayContext context,
                                                Map<String, Boolean> hiddenBoneCache,
                                                PoseStack poseStack,
-                                               MultiBufferSource buffers, int packedLight, int packedOverlay,
+                                               GwoGeometryBatch buffers, int packedLight, int packedOverlay,
                                                RenderType renderType,
                                                com.sgr792.gwo.client.runtime.ReloadMagazineVisual reloadMagazine) {
         VertexConsumer consumer = buffers.getBuffer(renderType);
@@ -62,6 +62,9 @@ final class GunCpuSkinRenderer {
             GltfCpuTriangleRenderer.emit(consumer, pose, a, packedLight, packedOverlay);
             GltfCpuTriangleRenderer.emit(consumer, pose, b, packedLight, packedOverlay);
             GltfCpuTriangleRenderer.emit(consumer, pose, c, packedLight, packedOverlay);
+            // Entity layers index quads. Collapse the fourth corner for a glTF triangle.
+            if (renderType.primitiveTopology() == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
+                GltfCpuTriangleRenderer.emit(consumer, pose, c, packedLight, packedOverlay);
         }
     }
 

@@ -5,7 +5,7 @@ import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.content.WeaponContentRegistry;
 import com.sgr792.gwo.item.GunData;
 import com.sgr792.gwo.runtime.ActionCatalog;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Keeps a compatible action sample alive across cancellation without retaining its task. */
 final class RuntimeActionTransitions {
@@ -18,7 +18,7 @@ final class RuntimeActionTransitions {
                 || !Float.isFinite(seconds) || seconds <= 0.0F) return false;
         var source = immediateDispatch(outgoing);
         var target = immediateDispatch(incoming);
-        ResourceLocation sourceId = contentId(source);
+        Identifier sourceId = contentId(source);
         if (sourceId == null || !sourceId.equals(contentId(target))) return false;
         return retainBeforeCancel(WeaponContentRegistry.get(sourceId), channels,
                 outgoing, ownerId, incoming, seconds);
@@ -93,11 +93,11 @@ final class RuntimeActionTransitions {
                 settings);
     }
 
-    private static ResourceLocation contentId(RuntimeGunTaskHandler.AnimationDispatch dispatch) {
+    private static Identifier contentId(RuntimeGunTaskHandler.AnimationDispatch dispatch) {
         if (dispatch == null) return null;
         String configured = dispatch.params().get("content");
         return configured == null ? dispatch.stack().isEmpty() ? null : GunData.contentId(dispatch.stack())
-                : ResourceLocation.tryParse(configured);
+                : Identifier.tryParse(configured);
     }
 
     private static String identity(RuntimeGunTaskHandler.Task task,

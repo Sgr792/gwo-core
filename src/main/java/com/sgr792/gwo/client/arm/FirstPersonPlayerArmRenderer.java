@@ -15,16 +15,16 @@ import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.modular.ModuleTree;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.resources.PlayerSkin;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 public final class FirstPersonPlayerArmRenderer {
-    private static final ResourceLocation DEFAULT_MODEL =
-            ResourceLocation.fromNamespaceAndPath("gwo", "gltf/arms/arms.glb");
+    private static final Identifier DEFAULT_MODEL =
+            Identifier.fromNamespaceAndPath("gwo", "gltf/arms/arms.glb");
     private static final Matrix4f HOLDER_IDENTITY = new Matrix4f();
     private static final Matrix4f LEFT_ARM_MATRIX = new Matrix4f();
     private static final Matrix4f RIGHT_ARM_MATRIX = new Matrix4f();
@@ -96,7 +96,7 @@ public final class FirstPersonPlayerArmRenderer {
             target.clear();
             return false;
         }
-        ResourceLocation modelLocation = settings.model() == null ? DEFAULT_MODEL : settings.model();
+        Identifier modelLocation = settings.model() == null ? DEFAULT_MODEL : settings.model();
         GltfModelCache.BakedGltfModel armModel = GltfModelCache.get(modelLocation);
         if (armModel.isEmpty()) {
             target.clear();
@@ -108,7 +108,7 @@ public final class FirstPersonPlayerArmRenderer {
             target.clear();
             return true;
         }
-        ResourceLocation skin = skinTexture();
+        Identifier skin = skinTexture();
         if (skin == null) {
             target.clear();
             return false;
@@ -468,16 +468,16 @@ public final class FirstPersonPlayerArmRenderer {
                 || context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
     }
 
-    static ResourceLocation skinTexture() {
+    static Identifier skinTexture() {
         if (Minecraft.getInstance().player instanceof AbstractClientPlayer player) {
-            return player.getSkin().texture();
+            return player.getSkin().body().texturePath();
         }
         return null;
     }
 
     static boolean isSlimPlayer() {
         if (Minecraft.getInstance().player instanceof AbstractClientPlayer player) {
-            return player.getSkin().model() == PlayerSkin.Model.SLIM;
+            return player.getSkin().model() == net.minecraft.world.entity.player.PlayerModelType.SLIM;
         }
         return false;
     }

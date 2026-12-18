@@ -4,7 +4,7 @@ import com.google.gson.JsonObject;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import com.sgr792.gwo.content.GunDefinition.*;
 import static com.sgr792.gwo.content.GunJsonValues.*;
 
@@ -12,7 +12,7 @@ import static com.sgr792.gwo.content.GunJsonValues.*;
 final class GunVisualDefinitionParser {
     private GunVisualDefinitionParser() {}
 
-    static ResourceLocation hudWeaponIcon(JsonObject json) {
+    static Identifier hudWeaponIcon(JsonObject json) {
         return resource(object(json, "hud"), "weapon_icon");
     }
 

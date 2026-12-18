@@ -7,7 +7,7 @@
     },
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
-      "conditions": { "recipe": "gwo:training_dummy" }
+      "conditions": { "recipes": "gwo:training_dummy" }
     }
   },
   "requirements": [["has_target", "has_the_recipe"]],

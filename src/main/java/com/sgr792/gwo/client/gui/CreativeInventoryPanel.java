@@ -6,12 +6,15 @@ import com.sgr792.gwo.content.CreativeInventoryCatalog.Category;
 import com.sgr792.gwo.content.CreativeInventoryCatalog.Selection;
 import java.util.*;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.*;
 
 /** GWO-only additions around the unchanged native creative menu. */
@@ -134,7 +137,8 @@ public final class CreativeInventoryPanel extends AbstractWidget {
     private void choosePack() { pack = packs.get(packCursor).id; popup = false; rebuildPacks(); host.gwo$applyFilter(); }
 
     /** Only the newly added controls are drawn; vanilla renders its own frame and tabs. */
-    @Override protected void renderWidget(GuiGraphics g, int mx, int my, float tick) {
+    @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+        int mx = g.mouseX(), my = g.mouseY();
         begin(g, 0, 0, 0);
         double mouseX = layout.localX(mx), mouseY = layout.localY(my);
         Rect filter = CreativeInventoryLayout.FILTER;
@@ -171,9 +175,9 @@ public final class CreativeInventoryPanel extends AbstractWidget {
         String path = categoryLabel(category).getString();
         if (!subtype.isEmpty()) path += " / " + Component.translatable("creative.gwo.type." + subtype).getString();
         text(g, Component.literal(trim(path, 104)), 0, 36, 0xffeeeeee);
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
-    public void renderPackMenu(GuiGraphics g, int mx, int my) {
+    public void renderPackMenu(GuiGraphicsExtractor g, int mx, int my) {
         if (!visible || !popup) return;
         // renderLabels is container-relative. Slots and stack counts are behind this
         // menu; the carried stack and Minecraft's tooltips are drawn in front.
@@ -189,17 +193,17 @@ public final class CreativeInventoryPanel extends AbstractWidget {
             icon(g, c.selected ? "radio-on" : "radio-off", bounds.x() + 3, bounds.y() + 11, 12);
             text(g, Component.literal(trim(c.label.getString(), bounds.width() - 28)), bounds.x() + 23, bounds.y() + 8, TEXT);
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
-    public void renderControlTooltip(GuiGraphics g, int mx, int my) {
+    public void renderControlTooltip(GuiGraphicsExtractor g, int mx, int my) {
         if (!visible) return;
         if (!popup) {
-            if (layout.hit(CreativeInventoryLayout.FILTER, mx, my)) g.renderTooltip(font, pack.isEmpty() ? Component.translatable("creative.gwo.filter_packs") : packLabel(pack), mx, my);
+            if (layout.hit(CreativeInventoryLayout.FILTER, mx, my)) g.setTooltipForNextFrame(pack.isEmpty() ? Component.translatable("creative.gwo.filter_packs") : packLabel(pack), mx, my);
         } else {
             for (int row = 0; row < packRows(); row++) {
                 Choice c = packs.get(row + packOffset); Rect bounds = packRect(row);
                 if (layout.hit(bounds, mx, my) && font.width(c.label) * 2 > bounds.width() - 28) {
-                    g.renderTooltip(font, c.label, mx, my);
+                    g.setTooltipForNextFrame(c.label, mx, my);
                     break;
                 }
             }
@@ -213,10 +217,11 @@ public final class CreativeInventoryPanel extends AbstractWidget {
         return false;
     }
     public boolean contains(double x, double y) { return controlsContain(x, y); }
-    @Override public boolean mouseClicked(double x, double y, int button) {
+    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double x = event.x(), y = event.y();
         if (!visible) return false;
         if (popup) {
-            if (button == 0) {
+            if (event.isLeftMouse()) {
                 boolean choice = false;
                 for (int row = 0; row < packRows(); row++) if (layout.hit(packRect(row), x, y)) { packCursor = row + packOffset; choosePack(); choice = true; break; }
                 if (!choice && (!layout.hit(popupRect(), x, y) || layout.hit(new Rect(449, 107, 23, 22), x, y))) popup = false;
@@ -224,10 +229,10 @@ public final class CreativeInventoryPanel extends AbstractWidget {
             capturedClick = true; return true;
         }
         if (layout.hit(CreativeInventoryLayout.FILTER, x, y)) {
-            host.gwo$focus(this); if (button == 0) { popup = true; rebuildPacks(); } capturedClick = true; return true;
+            host.gwo$focus(this); if (event.isLeftMouse()) { popup = true; rebuildPacks(); } capturedClick = true; return true;
         }
         for (int i = 0; i < categories.size(); i++) if (layout.hit(categories.get(i).bounds, x, y)) {
-            host.gwo$focus(this); if (button == 0) { cursor = i; chooseCategory(categories.get(i)); } capturedClick = true; return true;
+            host.gwo$focus(this); if (event.isLeftMouse()) { cursor = i; chooseCategory(categories.get(i)); } capturedClick = true; return true;
         }
         if (childBounds != null && layout.hit(childBounds, x, y)) { capturedClick = true; return true; }
         return false;
@@ -244,25 +249,26 @@ public final class CreativeInventoryPanel extends AbstractWidget {
         }
         return controlsContain(x, y);
     }
-    @Override public boolean keyPressed(int key, int scan, int modifiers) {
+    @Override public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
         if (!visible || !popup && !isFocused()) return false;
-        if (popup && (key == 256 || key == 258)) { popup = false; return true; }
+        if (popup && (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_TAB)) { popup = false; return true; }
         List<Choice> choices = popup ? packs : categories; int current = popup ? packCursor : cursor;
         switch (key) {
-            case 265 -> {
+            case InputConstants.KEY_UP -> {
                 if (!popup && choices.get(current).child && current > 0 && !choices.get(current - 1).child && childOffset > 0) { childOffset--; rebuildCategories(); }
                 else current = Math.max(0, current - 1);
             }
-            case 264 -> {
+            case InputConstants.KEY_DOWN -> {
                 if (!popup && choices.get(current).child && current + 1 < choices.size() && !choices.get(current + 1).child
                         && childOffset + layout.childRows(childTypes().size()) < childTypes().size()) { childOffset++; rebuildCategories(); }
                 else current = Math.min(choices.size() - 1, current + 1);
             }
-            case 266 -> current = Math.max(0, current - packRows());
-            case 267 -> current = Math.min(choices.size() - 1, current + packRows());
-            case 268 -> current = 0;
-            case 269 -> current = choices.size() - 1;
-            case 257, 335, 32 -> { if (popup) choosePack(); else chooseCategory(categories.get(cursor)); return true; }
+            case InputConstants.KEY_PAGEUP -> current = Math.max(0, current - packRows());
+            case InputConstants.KEY_PAGEDOWN -> current = Math.min(choices.size() - 1, current + packRows());
+            case InputConstants.KEY_HOME -> current = 0;
+            case InputConstants.KEY_END -> current = choices.size() - 1;
+            case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER, InputConstants.KEY_SPACE -> { if (popup) choosePack(); else chooseCategory(categories.get(cursor)); return true; }
             default -> { return popup; }
         }
         if (popup) { packCursor = current; revealPack(); } else cursor = current;
@@ -273,13 +279,14 @@ public final class CreativeInventoryPanel extends AbstractWidget {
         output.add(NarratedElementType.TITLE, popup ? packs.get(packCursor).label : categories.get(cursor).label);
         output.add(NarratedElementType.USAGE, Component.translatable("creative.gwo.list_usage"));
     }
-    private void begin(GuiGraphics g, int offsetX, int offsetY, int z) {
-        g.pose().pushPose();
-        g.pose().translate(layout.originX - offsetX, layout.originY - offsetY, z);
-        g.pose().scale((float) layout.scale, (float) layout.scale, 1);
+    private void begin(GuiGraphicsExtractor g, int offsetX, int offsetY, int z) {
+        g.pose().pushMatrix();
+        if (z > 0) g.nextStratum();
+        g.pose().translate((float) (layout.originX - offsetX), (float) (layout.originY - offsetY));
+        g.pose().scale((float) layout.scale, (float) layout.scale);
     }
-    private static void fill(GuiGraphics g, double x, double y, double w, double h, int color) { g.fill((int) Math.round(x), (int) Math.round(y), (int) Math.round(x + w), (int) Math.round(y + h), color); }
-    private static void bevel(GuiGraphics g, Rect r, int border, int color, boolean outer) {
+    private static void fill(GuiGraphicsExtractor g, double x, double y, double w, double h, int color) { g.fill((int) Math.round(x), (int) Math.round(y), (int) Math.round(x + w), (int) Math.round(y + h), color); }
+    private static void bevel(GuiGraphicsExtractor g, Rect r, int border, int color, boolean outer) {
         if (outer) {
             fill(g, r.x() + 3, r.y(), r.width() - 6, r.height(), DARK);
             fill(g, r.x(), r.y() + 3, r.width(), r.height() - 6, DARK);
@@ -293,34 +300,34 @@ public final class CreativeInventoryPanel extends AbstractWidget {
         fill(g, r.x() + r.width() - border - inset, r.y() + border + inset, inset, r.height() - 2 * border - inset, SHADOW);
         fill(g, r.x() + border + inset, r.y() + r.height() - border - inset, r.width() - 2 * border - inset, inset, SHADOW);
     }
-    private void text(GuiGraphics g, Component text, double x, double y, int color) {
+    private void text(GuiGraphicsExtractor g, Component text, double x, double y, int color) {
         // Cancel the canvas' half scale and snap the origin to whole GUI pixels.
         // This preserves the player's native font, including resource-pack overrides.
-        g.pose().pushPose();
-        g.pose().translate((layout.x(x) - layout.originX) / layout.scale,
-                (layout.y(y) - layout.originY) / layout.scale, 0);
-        g.pose().scale(TEXT_SIZE / 9f, TEXT_SIZE / 9f, 1);
-        g.drawString(font, text, 0, 0, color, color == 0xffeeeeee);
-        g.pose().popPose();
+        g.pose().pushMatrix();
+        g.pose().translate((float) ((layout.x(x) - layout.originX) / layout.scale),
+                (float) ((layout.y(y) - layout.originY) / layout.scale));
+        g.pose().scale(TEXT_SIZE / 9f, TEXT_SIZE / 9f);
+        g.text(font, text, 0, 0, color, color == 0xffeeeeee);
+        g.pose().popMatrix();
     }
-    private void centered(GuiGraphics g, Component text, double x, double y, int color) { text(g, text, x - font.width(text), y, color); }
+    private void centered(GuiGraphicsExtractor g, Component text, double x, double y, int color) { text(g, text, x - font.width(text), y, color); }
     private String trim(String text, double width) {
         int available = (int) (width / 2);
         return font.width(text) <= available ? text : font.plainSubstrByWidth(text, Math.max(0, available - font.width("…"))) + "…";
     }
-    private static void icon(GuiGraphics g, String name, double x, double y, int size) {
-        g.blit(ResourceLocation.fromNamespaceAndPath("gwo", "textures/gui/creative/" + name + ".png"), (int) Math.round(x), (int) Math.round(y), size, size, 0, 0, 48, 48, 48, 48);
+    private static void icon(GuiGraphicsExtractor g, String name, double x, double y, int size) {
+        g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, Identifier.fromNamespaceAndPath("gwo", "textures/gui/creative/" + name + ".png"), (int) Math.round(x), (int) Math.round(y), 0, 0, size, size, 48, 48, 48, 48);
     }
-    private void categoryItem(GuiGraphics g, Category group, double rowY) {
+    private void categoryItem(GuiGraphicsExtractor g, Category group, double rowY) {
         ItemStack stack = categoryItems.get(group);
         if (stack == null || stack.isEmpty()) return;
-        g.pose().pushPose();
-        g.pose().translate((layout.x(2) - layout.originX) / layout.scale,
-                (layout.y(rowY + 2) - layout.originY) / layout.scale, 100);
-        g.pose().scale(2, 2, 1);
+        g.pose().pushMatrix();
+        g.pose().translate((float) ((layout.x(2) - layout.originX) / layout.scale),
+                (float) ((layout.y(rowY + 2) - layout.originY) / layout.scale));
+        g.pose().scale(2, 2);
         // The same 16 GUI-pixel item renderer used by native slots and creative tabs.
-        g.renderItem(stack, 0, 0);
-        g.pose().popPose();
+        g.item(stack, 0, 0);
+        g.pose().popMatrix();
     }
     private record Choice(String id, Component label, Rect bounds, boolean selected, boolean child) {}
 }

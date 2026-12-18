@@ -20,10 +20,10 @@ public final class GwoControlsEntry {
             if (child instanceof OptionsList list) {
                 list.addSmall(Button.builder(Component.translatable("controls.gwo.title"), b -> {
                     var minecraft = Minecraft.getInstance();
-                    minecraft.setScreen(new GwoControlsScreen(screen, minecraft.options));
+                    minecraft.gui.setScreen(new GwoControlsScreen(screen, minecraft.options));
                 }).width(310).build(), null);
                 list.addSmall(Button.builder(Component.translatable("resources.gwo.title"), b ->
-                        Minecraft.getInstance().setScreen(new GwoResourceStatusScreen(screen))).width(310).build(), null);
+                        Minecraft.getInstance().gui.setScreen(new GwoResourceStatusScreen(screen))).width(310).build(), null);
                 return;
             }
         }

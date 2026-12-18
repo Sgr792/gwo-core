@@ -1,7 +1,7 @@
 package com.sgr792.gwo.client.render.delayed;
 
 import com.sgr792.gwo.content.GunDefinition;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
@@ -10,7 +10,7 @@ public record ShotFxEvent(String sourceGunId, long sourceFireEventId, long gameT
                           Vec3 direction, Vec3 rayEndpoint,
                           Matrix4f flashPoseSnapshot, Matrix4f brassPoseSnapshot,
                           GunDefinition.MuzzleEffectSettings muzzleSettings,
-                          ResourceLocation firedAmmoId,
+                          Identifier firedAmmoId,
                           boolean includeTracer) {
     public ShotFxEvent {
         sourceGunId = sourceGunId == null ? "" : sourceGunId;
@@ -52,7 +52,7 @@ public record ShotFxEvent(String sourceGunId, long sourceFireEventId, long gameT
                                  long gameTime, Vec3 direction, Vec3 rayEndpoint,
                                  Matrix4f flashPose, Matrix4f brassPose,
                                  GunDefinition.MuzzleEffectSettings muzzleSettings,
-                                 ResourceLocation firedAmmoId, boolean includeTracer) {
+                                 Identifier firedAmmoId, boolean includeTracer) {
         return new ShotFxEvent(sourceGunId, sourceFireEventId, gameTime, direction,
                 rayEndpoint, flashPose, brassPose, muzzleSettings, firedAmmoId, includeTracer);
     }

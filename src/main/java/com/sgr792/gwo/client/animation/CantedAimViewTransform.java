@@ -32,7 +32,7 @@ public final class CantedAimViewTransform {
                 .normalize();
         Vector3f pivot = modelPivot == null ? new Vector3f() : new Vector3f(modelPivot);
         poseStack.translate(pivot.x, pivot.y, pivot.z);
-        poseStack.mulPose(localDelta);
+        poseStack.rotate(localDelta);
         poseStack.translate(-pivot.x, -pivot.y, -pivot.z);
 
         float[] translation = settings.translation();

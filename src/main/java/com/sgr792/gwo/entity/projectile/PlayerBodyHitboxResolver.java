@@ -47,7 +47,7 @@ final class PlayerBodyHitboxResolver {
             heightAxis = new Vec3(0.0D, 1.0D, 0.0D);
             depthAxis = forward;
             origin = new Vec3(player.getX(), bounds.minY, player.getZ());
-            heightScale = Mth.clamp(bounds.getYsize() / MODEL_HEIGHT, 0.72D, 1.0D);
+            heightScale = Math.clamp(bounds.getYsize() / MODEL_HEIGHT, 0.72D, 1.0D);
         }
         return intersect(start, end, origin, right, heightAxis, depthAxis,
                 heightScale, Math.min(Math.max(0.0D, requestedInflation), 0.04D));

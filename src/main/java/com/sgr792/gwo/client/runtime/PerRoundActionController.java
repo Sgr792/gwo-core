@@ -12,9 +12,8 @@ import com.sgr792.gwo.modular.PerRoundReloadPath;
 import com.sgr792.gwo.modular.GunCyclePolicy;
 import com.sgr792.gwo.network.ModPayloads.PerRoundReloadPayload;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -49,7 +48,7 @@ public final class PerRoundActionController {
                 path, false,
                 null, 0L, 0L, false);
         beginVisualAmmoPrediction(identity, current, GunData.capacity(gun));
-        PacketDistributor.sendToServer(new PerRoundReloadPayload(identity, sessionId, sessionId,
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new PerRoundReloadPayload(identity, sessionId, sessionId,
                 PerRoundReloadPayload.BEGIN, 0, false));
         return startReloadPhase(gun, definition, phase(reload.path().initialPhaseKey()));
     }
@@ -193,14 +192,14 @@ public final class PerRoundActionController {
         if (commitDue(reload.phase().key, reload.committed(), phaseElapsedMs, settings)) {
             int before = reload.predictedAmmo();
             if (before < reload.targetAmmo()) {
-                ResourceLocation ammoId = GunAmmoResolver.reloadAmmo(gun, definition);
+                Identifier ammoId = GunAmmoResolver.reloadAmmo(gun, definition);
                 if (before <= 0 && ammoId != null) GunData.setLoadedAmmoType(gun, ammoId);
                 int after = before + 1;
                 GunData.setAmmo(gun, after);
                 setVisualAmmoPrediction(after);
                 int ordinal = reload.ordinal();
                 long requestId = ClientGunActionSequences.next(reload.identity());
-                PacketDistributor.sendToServer(new PerRoundReloadPayload(reload.identity(), requestId,
+                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new PerRoundReloadPayload(reload.identity(), requestId,
                         reload.sessionId(), PerRoundReloadPayload.INSERT, ordinal, false));
                 reload = reload.withCommitted(ordinal + 1, after);
             }
@@ -262,7 +261,7 @@ public final class PerRoundActionController {
             GunData.setChamberState(gun, reload.predictedAmmo() > 0, false);
         }
         long requestId = ClientGunActionSequences.next(reload.identity());
-        PacketDistributor.sendToServer(new PerRoundReloadPayload(reload.identity(), requestId,
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new PerRoundReloadPayload(reload.identity(), requestId,
                 reload.sessionId(), PerRoundReloadPayload.END, reload.ordinal(), rechamber));
         reload = null;
     }
@@ -352,7 +351,7 @@ public final class PerRoundActionController {
         if (!cycle.committed() && cycleElapsedMs >= settings.rechamberCommitMs()) {
             GunData.setChamberState(gun, GunData.ammo(gun) > 0, false);
             long requestId = ClientGunActionSequences.next(cycle.identity());
-            PacketDistributor.sendToServer(new PerRoundReloadPayload(cycle.identity(), requestId, requestId,
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new PerRoundReloadPayload(cycle.identity(), requestId, requestId,
                     PerRoundReloadPayload.CYCLE, 0, true));
             cycle = new CycleSession(cycle.identity(), cycle.aiming(), cycle.readyAtMs(),
                     true, cycle.startedMs(), cycle.ejected(), true);

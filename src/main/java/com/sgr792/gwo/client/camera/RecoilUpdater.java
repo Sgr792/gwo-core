@@ -119,7 +119,7 @@ public final class RecoilUpdater {
     /** One shot impulse, with a signed lateral component. Positions remain continuous during bursts. */
     void addModelImpulse(float impulse, float direction) {
         gunVelocityZ += impulse;
-        gunVelocitySide += impulse * Mth.clamp(direction, -1.0F, 1.0F);
+        gunVelocitySide += impulse * Math.clamp(direction, -1.0F, 1.0F);
     }
 
     /** All model components share stiffness, damping phase and timestep; no second shake oscillator. */
@@ -147,7 +147,7 @@ public final class RecoilUpdater {
         if (profile.modelPitchDegrees() > 0.0F) {
             Vector3f axis = modelPitchAxis(definition);
             if (axis.lengthSquared() > 0.0F) {
-                poseStack.mulPose(new org.joml.Quaternionf().rotationAxis(
+                poseStack.rotate(new org.joml.Quaternionf().rotationAxis(
                         (float) Math.toRadians(modelPitchDegrees(profile, displacement)), axis));
             }
         }
@@ -155,7 +155,7 @@ public final class RecoilUpdater {
             float radians = (float) Math.toRadians(modelShakeDegrees(profile, displacement, renderMotion.y));
             Vector3f up = definition.coordinateSystem() == GunDefinition.CoordinateSystem.BLENDER
                     ? new Vector3f(0, 0, 1) : new Vector3f(0, 1, 0);
-            poseStack.mulPose(new org.joml.Quaternionf().rotationAxis(radians, up));
+            poseStack.rotate(new org.joml.Quaternionf().rotationAxis(radians, up));
         }
     }
 
@@ -244,7 +244,7 @@ public final class RecoilUpdater {
     private void sampleModelMotion() {
         renderStateLock.lock();
         try {
-            float alpha = Mth.clamp((System.nanoTime() - lastRenderPublishNanos) / 10_000_000.0F, 0.0F, 1.0F);
+            float alpha = Math.clamp((System.nanoTime() - lastRenderPublishNanos) / 10_000_000.0F, 0.0F, 1.0F);
             renderMotion.set(Mth.lerp(alpha, previousRenderZ, currentRenderZ),
                     Mth.lerp(alpha, previousRenderSide, currentRenderSide));
         } finally {
@@ -253,7 +253,7 @@ public final class RecoilUpdater {
     }
 
     private void updateRecoilHeat(float fireInterval, float control, float recovery) {
-        float friction = Mth.clamp(-0.35F * (control - 1.0F) + 0.95F, 0.25F, 0.97F);
+        float friction = Math.clamp(-0.35F * (control - 1.0F) + 0.95F, 0.25F, 0.97F);
         cameraUpSpeed *= friction;
         cameraRandomPitchSpeed *= friction;
         cameraRandomYawSpeed *= friction;
@@ -268,8 +268,8 @@ public final class RecoilUpdater {
     private void applyCameraImpulse(float base, float randomPitch, float randomYaw, float controlFactor,
                                     GunDefinition.RecoilProfile profile) {
         float stableDuration = profile.stableShots();
-        float shotsToStable = Mth.clamp(stableDuration * controlFactor, 1.5F, 25.0F);
-        float jumpFactor = Mth.clamp(GunWeaponStatus.INSTANCE.secondsFromLastJump() * 2.0F, 0.5F, 1.0F);
+        float shotsToStable = Math.clamp(stableDuration * controlFactor, 1.5F, 25.0F);
+        float jumpFactor = Math.clamp(GunWeaponStatus.INSTANCE.secondsFromLastJump() * 2.0F, 0.5F, 1.0F);
         heat = Math.min(1.0F, heat + 1.0F / shotsToStable);
         float heatFactor = (float) Math.pow(heat, 0.75F) * (1.0F - profile.defaultStable()) * jumpFactor;
         cameraUpSpeed = sustainedVerticalSpeed(base, heatFactor, profile.sustainedVerticalFraction());
@@ -284,9 +284,9 @@ public final class RecoilUpdater {
 
     static float sustainedVerticalSpeed(float base, float heatFactor, float minimumFraction) {
         float positiveBase = Math.max(0.0F, base);
-        float heat = Mth.clamp(heatFactor, 0.0F, 1.0F);
+        float heat = Math.clamp(heatFactor, 0.0F, 1.0F);
         return positiveBase * Mth.lerp(
-                heat, 1.0F, Mth.clamp(minimumFraction, 0.0F, 1.0F));
+                heat, 1.0F, Math.clamp(minimumFraction, 0.0F, 1.0F));
     }
 
     static float boundedRandomPitchSpeed(float base, float sustainedSpeed,
@@ -301,11 +301,11 @@ public final class RecoilUpdater {
 
     static float modelShakeDegrees(GunDefinition.RecoilProfile profile, float displacement, float side) {
         float envelope = modelRecoilFraction(profile, displacement);
-        return profile.modelShakeDegrees() * Mth.clamp(side / modelRecoilScale(profile), -envelope, envelope);
+        return profile.modelShakeDegrees() * Math.clamp(side / modelRecoilScale(profile), -envelope, envelope);
     }
 
     private static float modelRecoilFraction(GunDefinition.RecoilProfile profile, float displacement) {
-        return Mth.clamp(displacement / modelRecoilScale(profile), 0.0F, 1.0F);
+        return Math.clamp(displacement / modelRecoilScale(profile), 0.0F, 1.0F);
     }
 
     private static float modelRecoilScale(GunDefinition.RecoilProfile profile) {

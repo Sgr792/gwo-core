@@ -20,7 +20,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import org.slf4j.Logger;
 
@@ -35,7 +35,7 @@ public final class ExternalGltfAnimationLoader {
     private ExternalGltfAnimationLoader() {
     }
 
-    public static GunAnimationCache.AnimationSet load(ResourceLocation location) {
+    public static GunAnimationCache.AnimationSet load(Identifier location) {
         if (location == null) return GunAnimationCache.empty();
         try {
             var protectedModel=com.sgr792.gwo.client.jme.ProtectedRuntimeModels.find(location);
@@ -52,7 +52,7 @@ public final class ExternalGltfAnimationLoader {
         return parse(Files.readAllBytes(path), path.toString());
     }
 
-    static GunAnimationCache.Clip loadFirstFrame(ResourceLocation source, String name) {
+    static GunAnimationCache.Clip loadFirstFrame(Identifier source, String name) {
         try {
             var protectedModel = com.sgr792.gwo.client.jme.ProtectedRuntimeModels.find(source);
             if (protectedModel != null) {
@@ -150,7 +150,7 @@ public final class ExternalGltfAnimationLoader {
         return Integer.reverseBytes(input.readInt());
     }
 
-    private static byte[] readResource(ResourceLocation location) throws IOException {
+    private static byte[] readResource(Identifier location) throws IOException {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft != null && minecraft.getResourceManager() != null) {
             Resource resource = minecraft.getResourceManager().getResource(location).orElse(null);

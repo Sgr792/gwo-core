@@ -34,7 +34,7 @@ public final class WeaponLoreTooltip {
             var wrapped = new ArrayList<Component>();
             for (var line : minecraft.font.getSplitter().splitLines(original, width, Style.EMPTY)) {
                 var component = Component.empty();
-                line.visit((style, text) -> {
+                line.visitWithoutResult((style, text) -> {
                     component.append(Component.literal(text).setStyle(style));
                     return Optional.empty();
                 }, Style.EMPTY);

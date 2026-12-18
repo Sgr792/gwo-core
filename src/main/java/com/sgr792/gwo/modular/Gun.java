@@ -6,16 +6,16 @@ import com.sgr792.gwo.item.FireMode;
 import com.sgr792.gwo.item.GunData;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 public abstract class Gun extends Module implements IGunModule {
-    protected Gun(ResourceLocation id) {
+    protected Gun(Identifier id) {
         super(id);
     }
 
     @Override
-    public ResourceLocation contentId(ItemStack stack) {
+    public Identifier contentId(ItemStack stack) {
         return GunData.contentId(stack);
     }
 
@@ -31,7 +31,7 @@ public abstract class Gun extends Module implements IGunModule {
 
     @Override
     public boolean isStuck(ItemStack stack) {
-        return rootNodeTag(stack).getBoolean("stuck");
+        return rootNodeTag(stack).getBooleanOr("stuck", false);
     }
 
     @Override
@@ -107,7 +107,7 @@ public abstract class Gun extends Module implements IGunModule {
 
     protected float property(ItemStack stack, String key, float fallback) {
         CompoundTag properties = GunData.propertiesTag(stack);
-        return properties.contains(key) ? properties.getFloat(key) : fallback;
+        return properties.contains(key) ? properties.getFloatOr(key, 0F) : fallback;
     }
 
     @Override

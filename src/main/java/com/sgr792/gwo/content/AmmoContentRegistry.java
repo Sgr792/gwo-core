@@ -3,7 +3,7 @@ package com.sgr792.gwo.content;
 import com.mojang.logging.LogUtils;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -11,36 +11,36 @@ import org.slf4j.Logger;
 
 /** Runtime registry for independent ammunition variants loaded from bullets/*.json. */
 public final class AmmoContentRegistry
-        extends SimplePreparableReloadListener<Map<ResourceLocation, AmmoDefinition>> {
+        extends SimplePreparableReloadListener<Map<Identifier, AmmoDefinition>> {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static volatile Map<ResourceLocation, AmmoDefinition> definitions = Map.of();
+    private static volatile Map<Identifier, AmmoDefinition> definitions = Map.of();
 
-    public static AmmoDefinition get(ResourceLocation id) {
+    public static AmmoDefinition get(Identifier id) {
         return id == null ? null : definitions.get(id);
     }
 
-    public static Set<ResourceLocation> ids() {
+    public static Set<Identifier> ids() {
         return definitions.keySet();
     }
 
-    public static Map<ResourceLocation, AmmoDefinition> definitions() {
+    public static Map<Identifier, AmmoDefinition> definitions() {
         return definitions;
     }
 
-    public static void installBootstrapDefinitions(Map<ResourceLocation, AmmoDefinition> loaded) {
+    public static void installBootstrapDefinitions(Map<Identifier, AmmoDefinition> loaded) {
         definitions = Map.copyOf(loaded);
         LOGGER.info("Bootstrapped {} gwo ammunition definitions", loaded.size());
     }
 
     public static int reloadExternalDefinitions() throws java.io.IOException {
-        Map<ResourceLocation, AmmoDefinition> loaded = ExternalContentPacks.scanAmmoDefinitions();
+        Map<Identifier, AmmoDefinition> loaded = ExternalContentPacks.scanAmmoDefinitions();
         definitions = Map.copyOf(loaded);
         LOGGER.info("Reloaded {} gwo external ammunition definitions", loaded.size());
         return loaded.size();
     }
 
     @Override
-    protected Map<ResourceLocation, AmmoDefinition> prepare(ResourceManager manager, ProfilerFiller profiler) {
+    protected Map<Identifier, AmmoDefinition> prepare(ResourceManager manager, ProfilerFiller profiler) {
         try {
             return Map.copyOf(ExternalContentPacks.scanAmmoDefinitions());
         } catch (Exception exception) {
@@ -50,7 +50,7 @@ public final class AmmoContentRegistry
     }
 
     @Override
-    protected void apply(Map<ResourceLocation, AmmoDefinition> loaded,
+    protected void apply(Map<Identifier, AmmoDefinition> loaded,
                          ResourceManager manager, ProfilerFiller profiler) {
         ContentManifest.invalidate();
         definitions = loaded;

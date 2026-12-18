@@ -15,7 +15,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
@@ -24,7 +25,7 @@ import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,16 +41,17 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.Enderman;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ArmorItem;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -69,7 +71,7 @@ import org.joml.Vector3f;
  * impact effects and removal remain authoritative on the server.
  */
 public class BulletEntity extends Entity {
-    public static final EntityDataAccessor<Vector3f> EXACT_VELOCITY =
+    public static final EntityDataAccessor<org.joml.Vector3fc> EXACT_VELOCITY =
             SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.VECTOR3);
     private static final EntityDataAccessor<Float> GRAVITY_PER_TICK =
             SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.FLOAT);
@@ -92,9 +94,9 @@ public class BulletEntity extends Entity {
 
     private static final EntityDataAccessor<BlockPos> EMBEDDED_BLOCK =
             SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.BLOCK_POS);
-    private static final EntityDataAccessor<Vector3f> EMBEDDED_OFFSET =
+    private static final EntityDataAccessor<org.joml.Vector3fc> EMBEDDED_OFFSET =
             SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.VECTOR3);
-    private static final EntityDataAccessor<Vector3f> EMBEDDED_DIRECTION =
+    private static final EntityDataAccessor<org.joml.Vector3fc> EMBEDDED_DIRECTION =
             SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.VECTOR3);
     private static final EntityDataAccessor<Boolean> EMBEDDED =
             SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.BOOLEAN);
@@ -103,9 +105,15 @@ public class BulletEntity extends Entity {
     private int embeddedPickupDelay;
     private int embeddedTicksRemaining;
 
+    // Entity.hurt used to reject damage by default for non-living entities.
+    @Override public boolean hurtServer(net.minecraft.server.level.ServerLevel level,
+            net.minecraft.world.damagesource.DamageSource source, float amount) {
+        return false;
+    }
+
     @Override
     public void playerTouch(@NotNull Player player) {
-        if (level().isClientSide || isRemoved() || !isEmbedded() || embeddedPickupDelay > 0
+        if (level().isClientSide() || isRemoved() || !isEmbedded() || embeddedPickupDelay > 0
                 || player.isSpectator() || recoverableAmmo.isEmpty()) return;
         if (creativeOnlyPickup) {
             if (!player.isCreative()) return;
@@ -115,7 +123,7 @@ public class BulletEntity extends Entity {
         recoverableAmmo = ItemStack.EMPTY;
         // LivingEntity.take filters out custom projectiles. Send its vanilla packet
         // directly: the client owns both ItemPickupParticle and the pickup sound.
-        ((ServerLevel) level()).getChunkSource().broadcast(this,
+        ((ServerLevel) level()).getChunkSource().sendToTrackingPlayers(this,
                 new ClientboundTakeItemEntityPacket(getId(), player.getId(), 1));
         discard();
     }
@@ -123,9 +131,9 @@ public class BulletEntity extends Entity {
     private void releaseRecoverableAmmo() {
         if (!creativeOnlyPickup && !recoverableAmmo.isEmpty()) {
             // Place the drop behind the embedded tip, outside the supporting block.
-            Vector3f direction = getEntityData().get(EMBEDDED_DIRECTION);
+            var direction = getEntityData().get(EMBEDDED_DIRECTION);
             setPos(embeddedPosition().subtract(new Vec3(direction).scale(0.1D)));
-            spawnAtLocation(recoverableAmmo.copy());
+            if (level() instanceof ServerLevel server) spawnAtLocation(server, recoverableAmmo.copy());
             recoverableAmmo = ItemStack.EMPTY;
         }
         discard();
@@ -134,8 +142,8 @@ public class BulletEntity extends Entity {
 
     public boolean isEmbedded() { return getEntityData().get(EMBEDDED); }
     public Vec3 embeddedPosition() {
-        Vector3f offset = getEntityData().get(EMBEDDED_OFFSET);
-        return Vec3.atLowerCornerOf(getEntityData().get(EMBEDDED_BLOCK)).add(offset.x, offset.y, offset.z);
+        var offset = getEntityData().get(EMBEDDED_OFFSET);
+        return Vec3.atLowerCornerOf(getEntityData().get(EMBEDDED_BLOCK)).add(offset.x(), offset.y(), offset.z());
     }
     public Vec3 renderDirection() {
         return isEmbedded() ? new Vec3(getEntityData().get(EMBEDDED_DIRECTION)) : getDeltaMovement();
@@ -172,7 +180,7 @@ public class BulletEntity extends Entity {
     public void setEnergyImpactColor(int color) { this.energyImpactColor = color; }
     private void emitEnergyImpact(Vec3 location) {
         if (energyImpactColor != 0 && level() instanceof ServerLevel server) {
-            PacketDistributor.sendToPlayersTrackingChunk(server, new net.minecraft.world.level.ChunkPos(
+            PacketDistributor.sendToPlayersTrackingChunk(server, net.minecraft.world.level.ChunkPos.containing(
                     BlockPos.containing(location)), new ModPayloads.EnergyImpactPayload(location, energyImpactColor));
         }
     }
@@ -193,7 +201,7 @@ public class BulletEntity extends Entity {
 
     public void configure(LivingEntity shooter, ResolvedBallisticProfile profile,
                           Vec3 direction, boolean tracerVisible, long fireEventId,
-                          ResourceLocation ammoId, float tracerLengthMultiplier,
+                          Identifier ammoId, float tracerLengthMultiplier,
                           float tracerSizeMultiplier, int tracerColor) {
         setShooter(shooter);
         var ammunition = com.sgr792.gwo.content.AmmoContentRegistry.get(ammoId);
@@ -249,14 +257,14 @@ public class BulletEntity extends Entity {
     }
 
     // Captured on launch so switching weapons cannot change attribution of a bullet in flight.
-    private ResourceLocation sourceWeaponId;
+    private Identifier sourceWeaponId;
 
-    public void setSourceWeaponId(ResourceLocation id) { sourceWeaponId = id; }
-    public ResourceLocation getSourceWeaponId() { return sourceWeaponId; }
+    public void setSourceWeaponId(Identifier id) { sourceWeaponId = id; }
+    public Identifier getSourceWeaponId() { return sourceWeaponId; }
 
-    public ResourceLocation getAmmoId() {
+    public Identifier getAmmoId() {
         String value = getEntityData().get(AMMO_ID);
-        return value.isBlank() ? null : ResourceLocation.tryParse(value);
+        return value.isBlank() ? null : Identifier.tryParse(value);
     }
 
     public float getTracerSizeMultiplier() {
@@ -335,12 +343,12 @@ public class BulletEntity extends Entity {
     @Override
     public void onSyncedDataUpdated(@NotNull EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
-        if (level().isClientSide && isEmbedded()) {
+        if (level().isClientSide() && isEmbedded()) {
             snapToEmbeddedPosition();
             return;
         }
-        if (EXACT_VELOCITY.equals(key) && level().isClientSide) {
-            Vector3f velocity = getEntityData().get(EXACT_VELOCITY);
+        if (EXACT_VELOCITY.equals(key) && level().isClientSide()) {
+            var velocity = getEntityData().get(EXACT_VELOCITY);
             super.setDeltaMovement(new Vec3(velocity.x(), velocity.y(), velocity.z()));
         }
     }
@@ -350,7 +358,7 @@ public class BulletEntity extends Entity {
         super.tick();
         if (isEmbedded()) {
             snapToEmbeddedPosition();
-            if (!level().isClientSide) {
+            if (!level().isClientSide()) {
                 if (embeddedPickupDelay > 0) embeddedPickupDelay--;
                 if (--embeddedTicksRemaining <= 0) discard();
                 else if (level().getBlockState(getEntityData().get(EMBEDDED_BLOCK)) != embeddedBlockState)
@@ -358,7 +366,7 @@ public class BulletEntity extends Entity {
             }
             return;
         }
-        if (level().isClientSide) {
+        if (level().isClientSide()) {
             tickClientSimulation();
             return;
         }
@@ -394,7 +402,7 @@ public class BulletEntity extends Entity {
             // Keep the blast center outside the surface, so its own hit block does not
             // occlude nearby targets. Collision and detonation only run on the server.
             if (detonate(blockHit.getLocation().add(
-                    Vec3.atLowerCornerOf(blockHit.getDirection().getNormal()).scale(0.025D)))) return;
+                    Vec3.atLowerCornerOf(blockHit.getDirection().getUnitVec3i()).scale(0.025D)))) return;
             onHitBlock(blockHit);
             return;
         }
@@ -424,7 +432,7 @@ public class BulletEntity extends Entity {
         var ammunition = com.sgr792.gwo.content.AmmoContentRegistry.get(getAmmoId());
         boolean recoverable = ammunition != null && ammunition.ballistics().recoverable();
         if (!recoverable && velocity.lengthSqr() < 1.0E-12D) {
-            Vector3f exact = getEntityData().get(EXACT_VELOCITY);
+            var exact = getEntityData().get(EXACT_VELOCITY);
             velocity = new Vec3(exact.x(), exact.y(), exact.z());
         }
         Vec3 end = position().add(velocity);
@@ -510,7 +518,7 @@ public class BulletEntity extends Entity {
             finishTargetHit(cart.bulletHit(impact.location(), segmentStart), cart.getId(), impact.location(), hitDistance);
             return;
         }
-        if (target instanceof EnderMan enderMan) {
+        if (target instanceof Enderman enderMan) {
             // Preserve vanilla projectile immunity and teleport behavior.
             if (shooter != null) {
                 enderMan.hurt(ModDamageTypes.bullet(
@@ -548,7 +556,7 @@ public class BulletEntity extends Entity {
         LivingEntity livingTarget = target instanceof LivingEntity living ? living : null;
         int armorPiecesBefore = armorPieces(livingTarget);
         ItemStack helmetBefore = equipmentCopy(livingTarget, EquipmentSlot.HEAD);
-        boolean helmetArmored = helmetBefore.getItem() instanceof ArmorItem;
+        boolean helmetArmored = helmetBefore.has(DataComponents.EQUIPPABLE);
         boolean helmetHeavy = isHeavyHelmet(helmetBefore);
         float platePointsBefore = livingTarget instanceof ServerPlayer player
                 ? ArmorPlateSystem.points(player) : 0.0F;
@@ -558,13 +566,13 @@ public class BulletEntity extends Entity {
         boolean damaged;
         if (target instanceof ServerPlayer playerTarget) {
             Vec3 movementBeforeHit = playerTarget.getDeltaMovement();
-            boolean hadImpulse = playerTarget.hasImpulse;
-            boolean wasHurtMarked = playerTarget.hurtMarked;
+            boolean hadImpulse = playerTarget.syncPosition;
+            boolean wasHurtMarked = playerTarget.syncVelocity;
             DamageSource source = bulletDamageSource();
             BulletPlateDamage plateHit = !headshot && platePointsBefore > 0
                     ? new BulletPlateDamage(source, playerTarget, profile.armorPenetration()) : null;
             if (plateHit != null) source = plateHit;
-            damaged = hitPart.hurt(source, armorAdjustedInputDamage(target, source, impactDamage));
+            damaged = hitPart.hurtServer((ServerLevel) level(), source, armorAdjustedInputDamage(target, source, impactDamage));
             if (plateHit != null) {
                 plateAbsorption = plateHit.absorption();
                 damaged |= plateAbsorption != null && plateAbsorption.hitPlate();
@@ -573,8 +581,8 @@ public class BulletEntity extends Entity {
             if (damaged) {
                 playerTarget.setDeltaMovement(movementBeforeHit);
                 playerTarget.connection.send(new ClientboundSetEntityMotionPacket(playerTarget));
-                playerTarget.hasImpulse = hadImpulse;
-                playerTarget.hurtMarked = wasHurtMarked;
+                playerTarget.syncPosition = hadImpulse;
+                playerTarget.syncVelocity = wasHurtMarked;
             }
         } else {
             // Non-player entities intentionally retain the vanilla hit impulse.
@@ -640,7 +648,7 @@ public class BulletEntity extends Entity {
 
     private boolean isHeadshot(Entity target, PlayerBodyHitboxResolver.BodyPart part,
                                Vec3 hitLocation) {
-        if (!(target instanceof LivingEntity) || target.getType().is(ModDamageTypes.HEADSHOT_IMMUNE)) {
+        if (!(target instanceof LivingEntity) || target.getType().builtInRegistryHolder().is(ModDamageTypes.HEADSHOT_IMMUNE)) {
             return false;
         }
         if (target instanceof Player) return part == PlayerBodyHitboxResolver.BodyPart.HEAD;
@@ -652,7 +660,9 @@ public class BulletEntity extends Entity {
     private static int armorPieces(LivingEntity living) {
         if (living == null) return 0;
         int count = 0;
-        for (var stack : living.getArmorSlots()) {
+        for (var slot : EquipmentSlot.values()) {
+            if (!slot.isArmor()) continue;
+            var stack = living.getItemBySlot(slot);
             if (!stack.isEmpty()) count++;
         }
         return count;
@@ -663,7 +673,8 @@ public class BulletEntity extends Entity {
     }
 
     private static boolean isHeavyHelmet(ItemStack helmet) {
-        return helmet.getItem() instanceof ArmorItem armor && armor.getDefense() >= 3;
+        return helmet.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY)
+                .compute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR, 0, EquipmentSlot.HEAD) >= 3;
     }
 
     private DamageSource bulletDamageSource() {
@@ -673,7 +684,7 @@ public class BulletEntity extends Entity {
     private boolean applyBulletDamage(Entity hitPart, Entity damageTarget, float amount) {
         DamageSource source = bulletDamageSource();
         float appliedDamage = armorAdjustedInputDamage(damageTarget, source, amount);
-        return hitPart.hurt(source, appliedDamage);
+        return hitPart.hurtServer((ServerLevel) level(), source, appliedDamage);
     }
 
     private float armorAdjustedInputDamage(Entity target, DamageSource source, float amount) {
@@ -718,35 +729,36 @@ public class BulletEntity extends Entity {
 
     private void onHitBlock(BlockHitResult hit) {
         Level world = level();
-        emitEnergyImpact(hit.getLocation().add(Vec3.atLowerCornerOf(hit.getDirection().getNormal()).scale(0.015D)));
+        emitEnergyImpact(hit.getLocation().add(Vec3.atLowerCornerOf(hit.getDirection().getUnitVec3i()).scale(0.015D)));
         var target = com.sgr792.gwo.entity.target.TargetBlock.targetAt(world, hit.getBlockPos());
         if (target != null) {
             finishTargetHit(target.bulletHit(hit), target.getBlockPos().hashCode(), hit.getLocation(), traveledDistance);
             return;
         }
-        if (!world.isClientSide && world instanceof ServerLevel serverWorld) {
+        if (!world.isClientSide() && world instanceof ServerLevel serverWorld) {
             BlockPos pos = hit.getBlockPos();
             BlockState state = world.getBlockState(pos);
             Direction direction = hit.getDirection();
             Block block = state.getBlock();
             if (interactWith(pos, state, direction, block)) {
-                SoundType sound = state.getSoundType();
-                boolean metal = sound == SoundType.METAL || sound == SoundType.NETHERITE_BLOCK;
-                world.playSound(null, pos, metal ? SoundEvents.ANVIL_LAND : sound.getBreakSound(),
-                        SoundSource.BLOCKS, metal ? 0.5F : 0.8F, metal ? 1.8F : 1.0F);
-                Vec3 normal = Vec3.atLowerCornerOf(direction.getNormal());
+                var sound = state.getSounds().orElse(null);
+                boolean metal = sound == BlockSoundSets.METAL || sound == BlockSoundSets.NETHERITE_BLOCK;
+                if (metal) world.playSound(null, pos, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 0.5F, 1.8F);
+                else state.getSounds(world).breakSound().ifPresent(event ->
+                        world.playSound(null, pos, event.value(), SoundSource.BLOCKS, 0.8F, 1.0F));
+                Vec3 normal = Vec3.atLowerCornerOf(direction.getUnitVec3i());
                 Vec3 hitLocation = hit.getLocation();
                 float decalHalfSize = Mth.lerp(profile.armorPenetration(), 0.072F, 0.054F);
                 ModPayloads.BlockImpactPayload impactPayload = ModPayloads.BlockImpactPayload.create(
                         pos, hitLocation, direction, BulletImpactMaterial.classify(state).ordinal(),
-                        decalHalfSize, world.random.nextInt(), Block.getId(state));
+                        decalHalfSize, world.getRandom().nextInt(), Block.getId(state));
                 PacketDistributor.sendToPlayersTrackingChunk(
-                        serverWorld, new net.minecraft.world.level.ChunkPos(pos), impactPayload);
+                        serverWorld, net.minecraft.world.level.ChunkPos.containing(pos), impactPayload);
                 BlockParticleOption particle = new BlockParticleOption(ParticleTypes.BLOCK, state);
                 for (int index = 0; index < (energyImpactColor == 0 ? 8 : 0); index++) {
-                    double vx = normal.x * 0.15D + (world.random.nextDouble() - 0.5D) * 0.05D;
-                    double vy = normal.y * 0.15D + (world.random.nextDouble() - 0.5D) * 0.05D;
-                    double vz = normal.z * 0.15D + (world.random.nextDouble() - 0.5D) * 0.05D;
+                    double vx = normal.x * 0.15D + (world.getRandom().nextDouble() - 0.5D) * 0.05D;
+                    double vy = normal.y * 0.15D + (world.getRandom().nextDouble() - 0.5D) * 0.05D;
+                    double vz = normal.z * 0.15D + (world.getRandom().nextDouble() - 0.5D) * 0.05D;
                     serverWorld.sendParticles(particle, hitLocation.x, hitLocation.y, hitLocation.z,
                             0, vx, vy, vz, 1.0D);
                 }
@@ -800,12 +812,12 @@ public class BulletEntity extends Entity {
     }
 
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
+    protected void readAdditionalSaveData(ValueInput tag) {
         // Bullet entities are registered noSave; this method is required by Entity.
     }
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
+    protected void addAdditionalSaveData(ValueOutput tag) {
         // Bullet entities are registered noSave; this method is required by Entity.
     }
 

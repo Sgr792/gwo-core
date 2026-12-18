@@ -2,11 +2,11 @@ package com.sgr792.gwo.item;
 
 import com.sgr792.gwo.modular.ContentGunModule;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.level.Level;
 
 /**
@@ -21,10 +21,10 @@ public abstract class ContentWeaponItem extends GunItem<ContentGunModule> {
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack weapon = player.getItemInHand(hand);
-        if (GunData.contentId(weapon) == null) return InteractionResultHolder.fail(weapon);
-        return InteractionResultHolder.consume(weapon);
+        if (GunData.contentId(weapon) == null) return InteractionResult.FAIL;
+        return InteractionResult.CONSUME;
     }
 
     @Override
@@ -33,7 +33,7 @@ public abstract class ContentWeaponItem extends GunItem<ContentGunModule> {
     }
 
     @Override
-    public UseAnim getUseAnimation(ItemStack stack) {
-        return UseAnim.NONE;
+    public ItemUseAnimation getUseAnimation(ItemStack stack) {
+        return ItemUseAnimation.NONE;
     }
 }

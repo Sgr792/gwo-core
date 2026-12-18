@@ -3,14 +3,14 @@ package com.sgr792.gwo.client;
 import com.sgr792.gwo.client.runtime.ClientModuleTreeCache;
 import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.item.GunData;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** Muzzle overrides and weapon sound banks share one event precedence. */
 final class ClientFireSounds {
     private ClientFireSounds() {}
 
-    static ResourceLocation fireSound(ItemStack gun, GunDefinition definition,
+    static Identifier fireSound(ItemStack gun, GunDefinition definition,
                                               boolean lastRound, boolean aiming) {
         com.sgr792.gwo.item.FireMode mode = GunData.mode(gun);
         boolean automatic = mode == com.sgr792.gwo.item.FireMode.AUTO
@@ -20,10 +20,10 @@ final class ClientFireSounds {
                 () -> definition.soundEvents().fire(lastRound, aiming, automatic));
     }
 
-    static ResourceLocation selectFireSound(boolean lastRound, boolean aiming, boolean automatic,
-                                            java.util.function.Function<String, ResourceLocation> module,
-                                            java.util.function.Supplier<ResourceLocation> weapon) {
-        ResourceLocation moduleSound = null;
+    static Identifier selectFireSound(boolean lastRound, boolean aiming, boolean automatic,
+                                            java.util.function.Function<String, Identifier> module,
+                                            java.util.function.Supplier<Identifier> weapon) {
+        Identifier moduleSound = null;
         if (lastRound && aiming) {
             moduleSound = module.apply("fire_last_ads_sound");
         }
@@ -47,12 +47,12 @@ final class ClientFireSounds {
         return weapon.get();
     }
 
-    static ResourceLocation fireInterruptSound(ItemStack gun, GunDefinition definition) {
-        ResourceLocation moduleSound = moduleSound(gun, definition, "fire_interrupt_sound", "muzzle");
+    static Identifier fireInterruptSound(ItemStack gun, GunDefinition definition) {
+        Identifier moduleSound = moduleSound(gun, definition, "fire_interrupt_sound", "muzzle");
         return moduleSound == null ? definition.soundEvents().fireInterrupt() : moduleSound;
     }
 
-    private static ResourceLocation moduleSound(ItemStack gun, GunDefinition definition, String stateKey, String slot) {
+    private static Identifier moduleSound(ItemStack gun, GunDefinition definition, String stateKey, String slot) {
         if (gun == null || gun.isEmpty() || definition == null || stateKey == null || stateKey.isBlank()) {
             return null;
         }
@@ -68,13 +68,13 @@ final class ClientFireSounds {
             if (module == null) continue;
             String configured = module.states().get(stateKey);
             if (configured == null || configured.isBlank()) continue;
-            ResourceLocation sound = ResourceLocation.tryParse(configured);
+            Identifier sound = Identifier.tryParse(configured);
             if (sound != null) return sound;
         }
         return null;
     }
 
-    static ResourceLocation dryFireSound(GunDefinition definition, boolean aiming) {
+    static Identifier dryFireSound(GunDefinition definition, boolean aiming) {
         return definition.soundEvents().dryFire(aiming);
     }
 }

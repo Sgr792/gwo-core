@@ -1,13 +1,13 @@
 package com.sgr792.gwo.client.render.scope;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import com.sgr792.gwo.client.render.GwoImageTexture;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import net.minecraft.resources.Identifier;
 
 /** One cached instrument texture; upload only when the shared reading changes. */
 final class RangefinderReticleTexture {
-    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("gwo", "dynamic/rangefinder_reading");
+    private static final Identifier ID = Identifier.fromNamespaceAndPath("gwo", "dynamic/rangefinder_reading");
     private static final String CHARACTERS = "0123456789-LmOCKHIDVE";
     private static final String[] GLYPHS = {
         "01110/10001/10011/10101/11001/10001/01110",
@@ -32,37 +32,27 @@ final class RangefinderReticleTexture {
         "10001/10001/10001/10001/10001/01010/00100",
         "11111/10000/10000/11110/10000/10000/11111"
     };
-    private static DynamicTexture texture;
+    private static final GwoImageTexture TEXTURE = new GwoImageTexture(ID, FilterMode.NEAREST);
     private static String previous;
     private RangefinderReticleTexture() {}
 
-    static ResourceLocation update(String text) {
-        if (texture == null) {
-            texture = new DynamicTexture(new NativeImage(256, 256, true));
-            Minecraft.getInstance().getTextureManager().register(ID, texture);
-        }
-        if (!text.equals(previous)) {
-            NativeImage pixels = texture.getPixels();
-            if (pixels == null) return ID;
-            pixels.fillRect(0, 0, 256, 256, 0);
+    static Identifier update(String text) {
+        if (text.equals(previous)) return ID;
+        try (NativeImage pixels = new NativeImage(256, 256, true)) {
             int argb = RangefinderDisplay.color(text);
-            int abgr = (argb & 0xFF00FF00) | ((argb >>> 16) & 255) | ((argb & 255) << 16);
-            draw(pixels, RangefinderDisplay.status(text), 68, 94, 2, abgr);
+            draw(pixels, RangefinderDisplay.status(text), 68, 94, 2, argb);
             String digits = RangefinderDisplay.digits(text);
-            draw(pixels, digits, 68 + (4 - digits.length()) * 24, 118, 4, abgr);
-            draw(pixels, "m", 172, 132, 2, abgr);
-            // Lens UVs extend beyond this small overlay. Clamp to its transparent border,
-            // otherwise a DynamicTexture's default REPEAT tiles the digits across the lens.
-            texture.bind();
-            pixels.upload(0, 0, 0, 0, 0, 256, 256, false, true, false, false);
+            draw(pixels, digits, 68 + (4 - digits.length()) * 24, 118, 4, argb);
+            draw(pixels, "m", 172, 132, 2, argb);
+            // The sampler clamps to the transparent border outside the overlay.
+            TEXTURE.upload(pixels);
             previous = text;
         }
         return ID;
     }
 
     static void clear() {
-        if (texture != null) Minecraft.getInstance().getTextureManager().release(ID);
-        texture = null;
+        TEXTURE.close();
         previous = null;
     }
 

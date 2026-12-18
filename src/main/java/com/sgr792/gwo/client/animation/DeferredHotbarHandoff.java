@@ -37,11 +37,11 @@ public final class DeferredHotbarHandoff {
 
         // The selected slot still owns the outgoing gun until commit. Selecting it again
         // while a handoff is pending means "cancel that switch", not a duplicate input.
-        if (!active() && requestedSlot == inventory.selected) return false;
+        if (!active() && requestedSlot == inventory.getSelectedSlot()) return false;
         if (active() && requestedSlot == targetSlot) return true;
 
         if (!active()) {
-            ItemStack current = inventory.getSelected();
+            ItemStack current = inventory.getSelectedItem();
             if (!isGwo(current)) {
                 return false;
             }
@@ -54,7 +54,7 @@ public final class DeferredHotbarHandoff {
     }
 
     public static boolean requestScroll(Inventory inventory, double direction) {
-        int requestedSlot = scrolledSlot(active() ? targetSlot : inventory.selected, direction);
+        int requestedSlot = scrolledSlot(active() ? targetSlot : inventory.getSelectedSlot(), direction);
         return requestedSlot >= 0 && requestSlot(inventory, requestedSlot);
     }
 
@@ -69,15 +69,15 @@ public final class DeferredHotbarHandoff {
             return null;
         }
         Inventory inventory = player.getInventory();
-        if (targetSlot == inventory.selected) {
+        if (targetSlot == inventory.getSelectedSlot()) {
             GunDrawHolsterHandler.AnimationEvent canceled = startedRequestGeneration < 0L ? null
                     : GunDrawHolsterHandler.INSTANCE.cancelDeferredHolster(
-                    handoffGeneration, inventory.getSelected(), inventory.selected);
+                    handoffGeneration, inventory.getSelectedItem(), inventory.getSelectedSlot());
             clear();
             return canceled;
         }
 
-        ItemStack current = inventory.getSelected();
+        ItemStack current = inventory.getSelectedItem();
         if (startedRequestGeneration < 0L) {
             if (!isGwo(current)) {
                 clear();
@@ -109,7 +109,7 @@ public final class DeferredHotbarHandoff {
         Inventory inventory = player.getInventory();
         int committedSlot = targetSlot;
         commitSlot(inventory, committedSlot);
-        ItemStack selected = inventory.getSelected();
+        ItemStack selected = inventory.getSelectedItem();
         boolean accepted = GunDrawHolsterHandler.INSTANCE.acceptDeferredSelection(
                 handoffGeneration, selected, committedSlot);
         clear();
@@ -143,7 +143,7 @@ public final class DeferredHotbarHandoff {
     }
 
     private static void commitSlot(Inventory inventory, int slot) {
-        inventory.selected = slot;
+        inventory.setSelectedSlot(slot);
     }
 
     private static void syncSelectedSlot() {

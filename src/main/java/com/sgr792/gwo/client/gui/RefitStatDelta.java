@@ -15,19 +15,19 @@ final class RefitStatDelta {
         CompoundTag base = GunProperties.recalculate(definition, ModuleTree.write(baseline == null ? List.of() : baseline));
         CompoundTag next = GunProperties.recalculate(definition, ModuleTree.write(preview == null ? List.of() : preview));
         return new Values(
-                next.getFloat("damage") - base.getFloat("damage"),
+                next.getFloatOr("damage", 0.0F) - base.getFloatOr("damage", 0.0F),
                 0.0F,
-                next.getFloat("range") - base.getFloat("range"),
-                next.getFloat("inaccuracy_aim") - base.getFloat("inaccuracy_aim"),
-                next.getFloat("inaccuracy_stand") - base.getFloat("inaccuracy_stand"),
-                next.getFloat("recoil_control") - base.getFloat("recoil_control"),
+                next.getFloatOr("range", 0.0F) - base.getFloatOr("range", 0.0F),
+                next.getFloatOr("inaccuracy_aim", 0.0F) - base.getFloatOr("inaccuracy_aim", 0.0F),
+                next.getFloatOr("inaccuracy_stand", 0.0F) - base.getFloatOr("inaccuracy_stand", 0.0F),
+                next.getFloatOr("recoil_control", 0.0F) - base.getFloatOr("recoil_control", 0.0F),
                 mobility(next) - mobility(base),
-                next.getFloat("aiming_speed") - base.getFloat("aiming_speed"));
+                next.getFloatOr("aiming_speed", 0.0F) - base.getFloatOr("aiming_speed", 0.0F));
     }
 
     static float mobility(CompoundTag properties) {
         if (properties == null) return 0.0F;
-        return properties.getFloat("agility") / Math.max(0.1F, properties.getFloat("weight"));
+        return properties.getFloatOr("agility", 0.0F) / Math.max(0.1F, properties.getFloatOr("weight", 0.0F));
     }
 
     record Values(float power, float rpm, float range,

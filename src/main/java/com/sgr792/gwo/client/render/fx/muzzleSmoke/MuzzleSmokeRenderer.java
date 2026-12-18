@@ -1,11 +1,11 @@
 package com.sgr792.gwo.client.render.fx.muzzleSmoke;
 
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import com.sgr792.gwo.client.render.GwoEffectBatch;
+import com.sgr792.gwo.client.render.HandProjection;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.MultiBufferSource;
 
 public final class MuzzleSmokeRenderer {
-    private static final ByteBufferBuilder COMPATIBILITY_BUFFER = new ByteBufferBuilder(1024);
     public static final MuzzleSmokeRenderer INSTANCE = new MuzzleSmokeRenderer();
 
     private MuzzleSmokeRenderer() {
@@ -18,13 +18,18 @@ public final class MuzzleSmokeRenderer {
     public void renderOrPushEffect(FastMuzzleSmoke effect, PoseStack.Pose pose, long lastShoot, int light,
                                    float alphaMultiplier) {
         if (effect == null) return;
-        MultiBufferSource.BufferSource bufferSource = MultiBufferSource.immediate(COMPATIBILITY_BUFFER);
-        renderEffect(effect, pose, bufferSource, lastShoot, light, alphaMultiplier);
-        bufferSource.endBatch();
+        var batch = GwoGeometryBatch.active();
+        if (batch != null) {
+            renderEffect(effect, pose, batch, lastShoot, light, alphaMultiplier);
+        } else {
+            var target = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget();
+            GwoEffectBatch.render("GWO smoke", null, target.getColorTextureView(), HandProjection.depth(),
+                    b -> renderEffect(effect, pose, b, lastShoot, light, alphaMultiplier));
+        }
     }
 
     public void renderEffect(FastMuzzleSmoke effect, PoseStack.Pose pose,
-                             MultiBufferSource buffers, long shotTime, int light, float alphaMultiplier) {
+                             GwoGeometryBatch buffers, long shotTime, int light, float alphaMultiplier) {
         if (effect == null || pose == null || buffers == null) return;
         // The caller's FlashTask already owns this shot and its lifetime. A second queue would
         // enqueue old shots again and render the entire smoke list once per active flash.

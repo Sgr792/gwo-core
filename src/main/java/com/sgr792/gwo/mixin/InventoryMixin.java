@@ -1,10 +1,9 @@
 package com.sgr792.gwo.mixin;
 
-import com.sgr792.gwo.client.animation.DeferredHotbarHandoff;
 import com.sgr792.gwo.client.animation.GunDrawHolsterHandler;
 import com.sgr792.gwo.item.ContentWeaponItem;
 import com.sgr792.gwo.item.GunData;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.world.entity.player.Inventory;
@@ -24,13 +23,6 @@ public abstract class InventoryMixin {
     @Shadow
     public abstract ItemStack getItem(int slot);
 
-    @Inject(method = "swapPaint", at = @At("HEAD"), cancellable = true)
-    private void gwo$deferScrollSelection(double direction, CallbackInfo callback) {
-        if (DeferredHotbarHandoff.requestScroll((Inventory) (Object) this, direction)) {
-            callback.cancel();
-        }
-    }
-
     @Inject(method = "setItem", at = @At("HEAD"))
     private void gwo$capturePreviousGunStack(int slot, ItemStack stack, CallbackInfo callback) {
         gwo$previousStack = slot >= 0 ? getItem(slot).copy() : ItemStack.EMPTY;
@@ -42,8 +34,8 @@ public abstract class InventoryMixin {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player != null
                 && inventory == minecraft.player.getInventory()
-                && minecraft.screen instanceof CreativeModeInventoryScreen
-                && slot == inventory.selected
+                && minecraft.gui.screen() instanceof CreativeModeInventoryScreen
+                && slot == inventory.getSelectedSlot()
                 && isGwo(gwo$previousStack)
                 && isGwo(getItem(slot))) {
             GunDrawHolsterHandler.INSTANCE.markSelectedCreativeReplacement(
@@ -60,8 +52,8 @@ public abstract class InventoryMixin {
         if (!(oldStack.getItem() instanceof ContentWeaponItem) || !(newStack.getItem() instanceof ContentWeaponItem)) {
             return false;
         }
-        ResourceLocation oldId = GunData.contentId(oldStack);
-        ResourceLocation newId = GunData.contentId(newStack);
+        Identifier oldId = GunData.contentId(oldStack);
+        Identifier newId = GunData.contentId(newStack);
         return oldId != null && oldId.equals(newId);
     }
 

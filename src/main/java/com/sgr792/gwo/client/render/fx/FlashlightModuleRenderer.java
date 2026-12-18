@@ -18,8 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
+import com.sgr792.gwo.client.render.HandProjection;
 import java.util.UUID;
 import static com.sgr792.gwo.content.ModuleStateValues.bool;
 import static com.sgr792.gwo.content.ModuleStateValues.decimal;
@@ -80,7 +79,7 @@ public final class FlashlightModuleRenderer {
         var mc = Minecraft.getInstance();
         if (mc.level == null || IrisCompat.isRenderingShadowPass()) return false;
         double range = REMOTE_RANGE.get(data, definition, () -> remoteRange(stack, definition));
-        return range > 0 && holder.position().distanceToSqr(mc.gameRenderer.getMainCamera().getPosition())
+        return range > 0 && holder.position().distanceToSqr(mc.gameRenderer.mainCamera().position())
                 < (range + 4) * (range + 4);
     }
 
@@ -110,7 +109,7 @@ public final class FlashlightModuleRenderer {
         var mc = Minecraft.getInstance();
         iris = IrisCompat.isShaderPackInUse();
         String next = packName();
-        var main = mc.getMainRenderTarget();
+        var main = mc.gameRenderer.mainRenderTarget();
         if (level != mc.level || !pipeline.equals(next) || width != main.width || height != main.height
                 || !enabled() || mc.level == null) {
             releaseTargets();
@@ -119,48 +118,20 @@ public final class FlashlightModuleRenderer {
 
     }
     public static void onRenderStage(RenderLevelStageEvent event) {
-        if (event.getStage() != (iris ? RenderLevelStageEvent.Stage.AFTER_ENTITIES
-                : RenderLevelStageEvent.Stage.AFTER_LEVEL)) return;
-        if (!enabled() || IrisCompat.isRenderingShadowPass() || Minecraft.getInstance().level == null) return;
-        if (!anyLight()) return;
-        if (iris) {
-            PROJECTION.set(event.getProjectionMatrix());
-            captureMaterial();
-            // A local-only light captures fresh world depth immediately before its gun is drawn.
-            // Keep this fallback for remote lights, whose observer may have no first-person gun.
-            if (handsStartedFrame != frame() && LIGHTS.size()>0)
-                copyWorld(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING), false);
-            return;
+        if (!(event instanceof RenderLevelStageEvent.AfterLevel)) return;
+        if (!enabled() || IrisCompat.isRenderingShadowPass() || Minecraft.getInstance().level == null || !anyLight()) return;
+        PROJECTION.set(event.getLevelRenderState().cameraRenderState.projectionMatrix);
+        if (iris && FlashlightMaterialLayout.supported(pipeline)) {
+            material = FlashlightFramebufferState.capture(material, "GWO opaque light material", true);
+            materialFrame = frame();
         }
-        PROJECTION.set(event.getProjectionMatrix());
-        copyWorld(Minecraft.getInstance().getMainRenderTarget().frameBufferId, true);
-        if (LIGHTS.size() > 0) draw(false);
-        LIGHTS.clear();
-    }
-    private static void captureMaterial() {
-        if (!FlashlightMaterialLayout.supported(pipeline) || materialFrame==frame()) return;
-        int source=GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        if(source==0 || width<=0 || height<=0) return;
-        try(var ignored=new FlashlightFramebufferState()) {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER,source);
-            if(GL30.glGetFramebufferAttachmentParameteri(GL30.GL_READ_FRAMEBUFFER,GL30.GL_COLOR_ATTACHMENT0,
-                    GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE)==GL11.GL_NONE) return;
-            boolean stencil=GL30.glGetFramebufferAttachmentParameteri(GL30.GL_READ_FRAMEBUFFER,GL30.GL_STENCIL_ATTACHMENT,
-                    GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE)!=GL11.GL_NONE;
-            if(material!=null && material.isStencilEnabled()!=stencil) {material.destroyBuffers();material=null;}
-            if(material==null) material=new TextureTarget(width,height,true,Minecraft.ON_OSX);
-            if(stencil && !material.isStencilEnabled()) material.enableStencil();
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER,source);
-            int previousReadBuffer=GL11.glGetInteger(GL11.GL_READ_BUFFER);
-            try {
-                GL11.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
-                GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER,material.frameBufferId);
-                GL30.glBlitFramebuffer(0,0,width,height,0,0,width,height,
-                        GL11.GL_COLOR_BUFFER_BIT|GL11.GL_DEPTH_BUFFER_BIT,GL11.GL_NEAREST);
-                materialFrame=frame();
-            } finally { GL11.glReadBuffer(previousReadBuffer); }
+        copyWorld();
+        if (!iris) {
+            if (LIGHTS.size() > 0) draw(false);
+            LIGHTS.clear();
         }
     }
+
     private static boolean anyLight() {
         var mc = Minecraft.getInstance();
         if (LIGHTS.size() > 0) return true;
@@ -169,33 +140,17 @@ public final class FlashlightModuleRenderer {
         return !gun.isEmpty() && GunData.laserEnabled(gun) && hasInstalled(gun,
                 com.sgr792.gwo.content.WeaponContentRegistry.get(GunData.contentId(gun)));
     }
-    private static void copyWorld(int source, boolean color) {
-        if (source == 0 || width <= 0 || height <= 0) return;
-        int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        try (var ignored = new FlashlightFramebufferState()) {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, source);
-            boolean stencil = GL30.glGetFramebufferAttachmentParameteri(GL30.GL_READ_FRAMEBUFFER,
-                    GL30.GL_STENCIL_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) != GL11.GL_NONE;
-            if (world != null && world.isStencilEnabled() != stencil) { world.destroyBuffers(); world = null; }
-            if (world == null) world = new TextureTarget(width, height, true, Minecraft.ON_OSX);
-            if (stencil && !world.isStencilEnabled()) world.enableStencil();
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, source);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, world.frameBufferId);
-            GL30.glBlitFramebuffer(0, 0, width, height, 0, 0, width, height,
-                    GL11.GL_DEPTH_BUFFER_BIT | (color ? GL11.GL_COLOR_BUFFER_BIT : 0), GL11.GL_NEAREST);
-            worldFrame = frame();
-        } finally {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
-        }
+    private static void copyWorld() {
+        if (width <= 0 || height <= 0 || worldFrame == frame()) return;
+        world = FlashlightFramebufferState.capture(world, "GWO world light", !iris);
+        worldFrame = frame();
     }
     public static void renderFirstPerson(GunRenderSession session) {
         if (!valid(session) || localFrame == frame() || !Minecraft.getInstance().options.getCameraType().isFirstPerson()) return;
         if (!hasInstalled(session.stack(), session.definition())) return;
         if (iris) {
             readIrisProjection();
-            if (handsStartedFrame != frame()) copyWorld(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING), false);
+            // World depth is no longer valid here. Only consume this frame’s earlier snapshot.
         }
         if (worldFrame != frame()) { diagnostic("world depth unavailable; light skipped"); return; }
         localFrame = frame(); localIdentity = GunData.identityId(session.stack());
@@ -234,13 +189,13 @@ public final class FlashlightModuleRenderer {
                 var cached = context.statusCache().marker(name); return cached == null ? null : new Matrix4f(cached);
             });
             if (emitter == null || pose == null) { diagnostic("missing flashlight emitter or attachment pose"); continue; }
-            Matrix4f transform = FlashlightPose.viewEmitter(local, RenderSystem.getModelViewMatrix(),
+            Matrix4f transform = FlashlightPose.viewEmitter(local, Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.viewRotationMatrix,
                     context.poseStack().last().pose(), pose.matrix(), emitter);
             Vector3f position = transform.transformPosition(new Vector3f());
             var axis = AxisDirection.parse(states.getOrDefault("flashlight_forward_axis", "+x"), "flashlight.forward_axis");
             Vector3f direction = transform.transformDirection(new Vector3f(axis.x(), axis.y(), axis.z()));
             if (local) {
-                Matrix4f hand = RenderSystem.getProjectionMatrix();
+                Matrix4f hand = HandProjection.matrix();
                 float sx = LaserEffectRenderer.projectionScale(hand.m00(), PROJECTION.m00());
                 float sy = LaserEffectRenderer.projectionScale(hand.m11(), PROJECTION.m11());
                 position.x *= sx; position.y *= sy; direction.x *= sx; direction.y *= sy;
@@ -263,29 +218,12 @@ public final class FlashlightModuleRenderer {
                 || !Minecraft.getInstance().options.getCameraType().isFirstPerson()) return;
         handsStartedFrame = frame();
         readIrisProjection();
-        copyWorld(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING), false);
+        copyWorld();
     }
     public static void captureHandDepth() {
         if (!enabled() || !iris || IrisCompat.isRenderingShadowPass() || LIGHTS.size() == 0 || world == null) return;
-        int source = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        if (source == 0) return;
-        int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        try (var ignored = new FlashlightFramebufferState()) {
-            boolean stencil = GL30.glGetFramebufferAttachmentParameteri(GL30.GL_DRAW_FRAMEBUFFER,
-                    GL30.GL_STENCIL_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) != GL11.GL_NONE;
-            if (handDepth != null && handDepth.isStencilEnabled() != stencil) {
-                handDepth.destroyBuffers(); handDepth = null;
-            }
-            if (handDepth == null) handDepth = new TextureTarget(width, height, true, Minecraft.ON_OSX);
-            if (stencil && !handDepth.isStencilEnabled()) handDepth.enableStencil();
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, source);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, handDepth.frameBufferId);
-            GL30.glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
-            handFrame = frame();
-        } finally {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, source);
-        }
+        handDepth = FlashlightFramebufferState.captureHand(handDepth, HandProjection.depth());
+        handFrame = frame();
     }
     public static void compositeAfterShaders() {
         if (!enabled() || !iris || IrisCompat.isRenderingShadowPass() || compositedFrame == frame()
@@ -295,29 +233,17 @@ public final class FlashlightModuleRenderer {
         if (localFrame == frame() && (!localIdentity.equals(GunData.identityId(mc.player.getMainHandItem()))
                 || !GunData.laserEnabled(mc.player.getMainHandItem()) || handFrame != frame())) LIGHTS.removeLocal();
         if (LIGHTS.size() == 0) return;
-        if (mc.options.getCameraType().isFirstPerson() && handFrame != frame() && !mc.player.isSpectator() && !mc.options.hideGui) {
+        if (mc.options.getCameraType().isFirstPerson() && handFrame != frame() && !mc.player.isSpectator() && !mc.gui.hud.isHidden()) {
             diagnostic("hand-depth hook unavailable; suppressing late light to protect hand surfaces"); return;
         }
-        int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int[] viewport = new int[4]; GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        try (var ignored = new FlashlightFramebufferState()) {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, mc.getMainRenderTarget().frameBufferId);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, world.frameBufferId);
-            GL30.glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
-            mc.getMainRenderTarget().bindWrite(true);
-            if (draw(true)) compositedFrame = frame();
-        } finally {
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
-            RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        }
+        world.copyColorFrom(mc.gameRenderer.mainRenderTarget());
+        if (draw(true)) compositedFrame = frame();
     }
     private static boolean draw(boolean late) {
         int samples = switch (GwoClientConfig.FLASHLIGHT_QUALITY.get()) { case LOW -> 8; case MEDIUM -> 16; case HIGH -> 24; };
         int limit = samples == 24 ? 8 : samples / 4;
         boolean result = FlashlightShader.draw(world, PROJECTION, LIGHTS, limit, samples,
-                late && handFrame == frame() ? handDepth.getDepthTextureId() : 0,
+                late && handFrame == frame() ? handDepth.getDepthTextureView() : null,
                 late && materialFrame == frame() ? material : null);
         diagnostic("pipeline=" + pipeline + ", lights=" + Math.min(LIGHTS.size(), limit) + ", samples=" + samples);
         return result;
@@ -331,7 +257,7 @@ public final class FlashlightModuleRenderer {
         LIGHTS.clear(); worldFrame = handFrame = localFrame = handsStartedFrame = compositedFrame = Long.MIN_VALUE;
     }
     public static void clearOnRenderThread() {
-        if (!RenderSystem.isOnRenderThread()) { RenderSystem.recordRenderCall(FlashlightModuleRenderer::clearOnRenderThread); return; }
+        if (!RenderSystem.isOnRenderThread()) { net.minecraft.client.Minecraft.getInstance().execute(FlashlightModuleRenderer::clearOnRenderThread); return; }
         INSTALLED_LIGHT.clear();
         REMOTE_RANGE.clear();
         releaseTargets(); FlashlightShader.reset(); level = null; pipeline = ""; packNameMethod = projectionMethod = null; capturedState = null;

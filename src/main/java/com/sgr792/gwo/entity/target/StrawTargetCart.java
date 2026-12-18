@@ -12,7 +12,7 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -25,11 +25,11 @@ public final class StrawTargetCart extends MovingTargetCart {
     public StrawTargetCart(EntityType<?> type, Level level) { super(type, level); }
 
     boolean mountTarget(ServerLevel level, ItemStack kit) {
-        var target = ModEntities.TRAINING_DUMMY.get().create(level);
+        var target = ModEntities.TRAINING_DUMMY.get().create(level, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
         if (target == null) return false;
         target.configure(DummySettings.read(kit));
         var origin = boardOrigin();
-        target.moveTo(origin.x, origin.y + TARGET_Y, origin.z, boardDirection().getOpposite().toYRot(), 0);
+        target.snapTo(origin.x, origin.y + TARGET_Y, origin.z, boardDirection().getOpposite().toYRot(), 0);
         return level.noBlockCollision(target, target.getBoundingBox()) && target.startRiding(this);
     }
 
@@ -92,30 +92,32 @@ public final class StrawTargetCart extends MovingTargetCart {
         return kit;
     }
 
-    @Override public InteractionResult interact(Player player, InteractionHand hand) {
+    @Override public InteractionResult interact(Player player, InteractionHand hand, Vec3 hit) {
         var dummy = target();
         if (dummy != null && (player.isShiftKeyDown() || !player.getItemInHand(hand).isEmpty())) {
             return dummy.interactAt(player, Vec3.ZERO, hand);
         }
-        return super.interact(player, hand);
+        return super.interact(player, hand, hit);
     }
 
-    @Override public void destroy(Item item) {
-        if (!isRemoved() && level().getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS)) {
-            spawnAtLocation(getPickResult());
+    @Override public void destroy(ServerLevel server, Item item) {
+        if (!isRemoved() && server.getGameRules().get(GameRules.ENTITY_DROPS)) {
+            spawnAtLocation(server, getPickResult());
             var dummy = target();
             if (dummy != null) {
-                for (var armor : dummy.getArmorSlots()) {
-                    if (!armor.isEmpty()) spawnAtLocation(armor.copy());
+                for (var slot : net.minecraft.world.entity.EquipmentSlot.values()) {
+                    if (!slot.isArmor()) continue;
+                    var armor = dummy.getItemBySlot(slot);
+                    if (!armor.isEmpty()) spawnAtLocation(server, armor.copy());
                 }
             }
         }
-        kill();
+        kill(server);
     }
 
     @Override public void remove(RemovalReason reason) {
         var dummy = target();
         super.remove(reason);
-        if (reason.shouldDestroy() && dummy != null && !dummy.isRemoved() && !level().isClientSide) dummy.discard();
+        if (reason.shouldDestroy() && dummy != null && !dummy.isRemoved() && !level().isClientSide()) dummy.discard();
     }
 }

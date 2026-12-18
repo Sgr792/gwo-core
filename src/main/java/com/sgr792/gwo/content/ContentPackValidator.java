@@ -8,17 +8,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public final class ContentPackValidator {
     private ContentPackValidator() {
     }
 
-    public static List<Warning> validate(ResourceLocation contentId, GunDefinition definition) {
+    public static List<Warning> validate(Identifier contentId, GunDefinition definition) {
         return validate(contentId, definition, model -> Optional.empty());
     }
 
-    public static List<Warning> validate(ResourceLocation contentId, GunDefinition definition,
+    public static List<Warning> validate(Identifier contentId, GunDefinition definition,
                                          ModelNameResolver modelNameResolver) {
         List<Warning> warnings = new ArrayList<>();
         if (definition == null) {
@@ -50,7 +50,7 @@ public final class ContentPackValidator {
         return warnings;
     }
 
-    private static void validateMechanicalTiming(ResourceLocation contentId, GunDefinition definition,
+    private static void validateMechanicalTiming(Identifier contentId, GunDefinition definition,
                                                  List<Warning> warnings) {
         Map<String, Integer> commits = definition.mechanics() == null
                 ? Map.of() : definition.mechanics().actionCommitMs();
@@ -87,7 +87,7 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void requireMechanicalCommit(ResourceLocation contentId, String key,
+    private static void requireMechanicalCommit(Identifier contentId, String key,
                                                 Map<String, Integer> commits, List<Warning> warnings) {
         if (!commits.containsKey(key)) {
             warnings.add(new Warning(safe(contentId), "mechanics.action_commit_ms." + key
@@ -95,7 +95,7 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void validateAnimationSounds(ResourceLocation contentId, GunDefinition definition,
+    private static void validateAnimationSounds(Identifier contentId, GunDefinition definition,
                                                 List<Warning> warnings) {
         definition.animationCommands().forEach((state, commands) -> {
             for (int index = 0; index < commands.size(); index++) {
@@ -109,7 +109,7 @@ public final class ContentPackValidator {
         });
     }
 
-    private static void validateAnimationMachineReferences(ResourceLocation contentId, GunDefinition definition,
+    private static void validateAnimationMachineReferences(Identifier contentId, GunDefinition definition,
                                                             List<Warning> warnings) {
         GunDefinition.AnimationMachine machine = definition.animationMachine();
         if (machine == null || machine.actions().isEmpty()) return;
@@ -171,7 +171,7 @@ public final class ContentPackValidator {
         });
     }
 
-    private static void validateAnimationEventMarkers(ResourceLocation contentId, String actionId,
+    private static void validateAnimationEventMarkers(Identifier contentId, String actionId,
                                                        GunDefinition.AnimationMachineAction action,
                                                        List<Warning> warnings) {
         if (action.events().isEmpty()) return;
@@ -196,7 +196,7 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void validateAnimationStateReference(ResourceLocation contentId, Set<String> knownStates,
+    private static void validateAnimationStateReference(Identifier contentId, Set<String> knownStates,
                                                         String actionId, String field, String state,
                                                         List<Warning> warnings) {
         if (safe(state).isBlank() || knownStates.contains(state)) return;
@@ -204,7 +204,7 @@ public final class ContentPackValidator {
                 + " references missing animation state " + state + " in " + safe(contentId)));
     }
 
-    private static void validateParent(ResourceLocation contentId, GunDefinition definition,
+    private static void validateParent(Identifier contentId, GunDefinition definition,
                                        GunDefinition.ModuleDefinition module, List<Warning> warnings) {
         if (module.parentSlots().isEmpty() && module.parentTypes().isEmpty()) return;
         if (matches(module.parentTypes(), "gun") || matches(module.parentSlots(), "ROOT")) return;
@@ -226,7 +226,7 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void validateAnchor(ResourceLocation contentId, GunDefinition.ModuleDefinition module,
+    private static void validateAnchor(Identifier contentId, GunDefinition.ModuleDefinition module,
                                        List<Warning> warnings) {
         if (module.parentSlots().isEmpty() && module.parentTypes().isEmpty()) {
             return;
@@ -244,7 +244,7 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void validateAssets(ResourceLocation contentId, GunDefinition.ModuleDefinition module,
+    private static void validateAssets(Identifier contentId, GunDefinition.ModuleDefinition module,
                                        List<Warning> warnings) {
         if (module.embedded()) {
             validateEmbeddedAssets(contentId, module, warnings);
@@ -267,7 +267,7 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void validateEmbeddedAssets(ResourceLocation contentId, GunDefinition.ModuleDefinition module,
+    private static void validateEmbeddedAssets(Identifier contentId, GunDefinition.ModuleDefinition module,
                                                List<Warning> warnings) {
         if (module.defaultInstalled() && safe(module.slot()).isBlank()) {
             warnings.add(new Warning(module.id(), "default embedded module " + module.id()
@@ -275,7 +275,7 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void validateTransparentNodes(ResourceLocation contentId, String owner, ResourceLocation model,
+    private static void validateTransparentNodes(Identifier contentId, String owner, Identifier model,
                                                  Map<String, GunDefinition.TransparentNodeSettings> transparentNodes,
                                                  ModelNameResolver modelNameResolver, List<Warning> warnings) {
         if (model == null || transparentNodes.isEmpty()) return;
@@ -291,7 +291,7 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void validateGunBones(ResourceLocation contentId, GunDefinition definition,
+    private static void validateGunBones(Identifier contentId, GunDefinition definition,
                                          ModelNameResolver modelNameResolver, List<Warning> warnings) {
         if (definition.gltfModel() == null) return;
         Optional<Set<String>> names = modelNameResolver.names(definition.gltfModel());
@@ -310,7 +310,7 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void validateEffectBones(ResourceLocation contentId, GunDefinition definition, Set<String> receiverNames,
+    private static void validateEffectBones(Identifier contentId, GunDefinition definition, Set<String> receiverNames,
                                             ModelNameResolver modelNameResolver, List<Warning> warnings) {
         Set<String> assemblyNames = new HashSet<>(receiverNames);
         var modules = definition.moduleTree().modules();
@@ -334,7 +334,7 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void validateAimReference(ResourceLocation contentId, GunDefinition definition,
+    private static void validateAimReference(Identifier contentId, GunDefinition definition,
                                              ModelNameResolver modelNameResolver, List<Warning> warnings) {
         GunDefinition.AimReferenceSettings reference = definition.aimReference();
         if (reference == null || !reference.enabled() || definition.gltfModel() == null) return;
@@ -375,7 +375,7 @@ public final class ContentPackValidator {
         return false;
     }
 
-    private static void validateCantedAim(ResourceLocation contentId, GunDefinition definition,
+    private static void validateCantedAim(Identifier contentId, GunDefinition definition,
                                           ModelNameResolver modelNameResolver, List<Warning> warnings) {
         GunDefinition.CantedAimSettings settings = definition.cantedAim();
         if (settings == null || !settings.enabled() || definition.gltfModel() == null) return;
@@ -387,7 +387,7 @@ public final class ContentPackValidator {
                 "gun " + safe(contentId), definition.gltfModel(), warnings);
     }
 
-    private static boolean modelContainsNode(ResourceLocation model, String nodeName,
+    private static boolean modelContainsNode(Identifier model, String nodeName,
                                              ModelNameResolver modelNameResolver) {
         if (model == null) return false;
         Optional<Set<String>> names = modelNameResolver.names(model);
@@ -395,7 +395,7 @@ public final class ContentPackValidator {
                 .anyMatch(modelName -> matchesPathSegment(modelName, nodeName));
     }
 
-    private static void validateGunBoneSlotRules(ResourceLocation contentId, GunDefinition definition,
+    private static void validateGunBoneSlotRules(Identifier contentId, GunDefinition definition,
                                                  ModelNameResolver modelNameResolver, List<Warning> warnings) {
         if (definition.gltfModel() == null || definition.gunBoneVisibility() == null
                 || !definition.gunBoneVisibility().enabled()
@@ -420,8 +420,8 @@ public final class ContentPackValidator {
         });
     }
 
-    private static void validateSlotRuleList(ResourceLocation contentId, Set<String> names, String slot,
-                                             String ruleName, List<String> rules, ResourceLocation model,
+    private static void validateSlotRuleList(Identifier contentId, Set<String> names, String slot,
+                                             String ruleName, List<String> rules, Identifier model,
                                              List<Warning> warnings) {
         for (String boneRule : rules) {
             if (safe(boneRule).isBlank()) continue;
@@ -434,7 +434,7 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void validateAnchorExists(ResourceLocation contentId, GunDefinition definition,
+    private static void validateAnchorExists(Identifier contentId, GunDefinition definition,
                                              GunDefinition.ModuleDefinition module,
                                              ModelNameResolver modelNameResolver, List<Warning> warnings) {
         String anchorNode = safe(module.anchorNode());
@@ -470,8 +470,8 @@ public final class ContentPackValidator {
         }
     }
 
-    private static void validateModelBone(ResourceLocation contentId, String role, String boneName,
-                                          String owner, ResourceLocation model,
+    private static void validateModelBone(Identifier contentId, String role, String boneName,
+                                          String owner, Identifier model,
                                           ModelNameResolver modelNameResolver, List<Warning> warnings) {
         if (model == null) return;
         Optional<Set<String>> names = modelNameResolver.names(model);
@@ -479,8 +479,8 @@ public final class ContentPackValidator {
         validateRequiredBone(contentId, names.get(), role, boneName, owner, model, warnings);
     }
 
-    private static void validateRequiredBone(ResourceLocation contentId, Set<String> names, String role,
-                                             String boneName, String owner, ResourceLocation model,
+    private static void validateRequiredBone(Identifier contentId, Set<String> names, String role,
+                                             String boneName, String owner, Identifier model,
                                              List<Warning> warnings) {
         if (safe(boneName).isBlank()) return;
         boolean matched = names.stream().anyMatch(modelName -> matchesPathSegment(modelName, boneName));
@@ -514,7 +514,7 @@ public final class ContentPackValidator {
     }
 
     public interface ModelNameResolver {
-        Optional<Set<String>> names(ResourceLocation model);
+        Optional<Set<String>> names(Identifier model);
     }
 
     public record Warning(String moduleId, String message) {

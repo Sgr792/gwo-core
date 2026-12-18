@@ -22,9 +22,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.LightCoordsUtil;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -155,13 +155,13 @@ public final class FirstPersonShellRenderer {
 
     public static void capturePending(ItemStack stack, GltfModelCache.BakedGltfModel model, GunDefinition definition, AnimationPose animation,
                                        JmeBonePoseSampler sampler,
-                                       PoseStack poseStack, ResourceLocation texture) {
+                                       PoseStack poseStack, Identifier texture) {
         capturePending(stack, model, definition, animation, sampler, poseStack, texture, null);
     }
 
     public static void capturePending(ItemStack stack, GltfModelCache.BakedGltfModel model, GunDefinition definition, AnimationPose animation,
                                        JmeBonePoseSampler sampler,
-                                       PoseStack poseStack, ResourceLocation texture,
+                                       PoseStack poseStack, Identifier texture,
                                        FirstPersonGunRenderContext graphContext) {
         FxRenderSession session = FxRenderSession.of(stack, definition, sampler, poseStack, null, graphContext);
         resolvePendingShots(session);
@@ -184,40 +184,40 @@ public final class FirstPersonShellRenderer {
         FxRenderSession.of(stack, definition, sampler, poseStack, null, graphContext).resolveMuzzleEffect();
     }
 
-    public static void render(PoseStack poseStack, MultiBufferSource buffers, int packedLight, int packedOverlay) {
+    public static void render(PoseStack poseStack, GwoGeometryBatch buffers, int packedLight, int packedOverlay) {
         BulletShellRenderer.renderInFirstPerson(poseStack, buffers, packedLight);
     }
 
     public static void renderMuzzleFlash(GunDefinition definition, JmeBonePoseSampler sampler,
-                                         PoseStack poseStack, MultiBufferSource buffers) {
+                                         PoseStack poseStack, GwoGeometryBatch buffers) {
         renderMuzzleFlash(ItemStack.EMPTY, definition, sampler, poseStack, buffers);
     }
 
     public static void renderMuzzleFlash(ItemStack stack, GunDefinition definition, JmeBonePoseSampler sampler,
-                                         PoseStack poseStack, MultiBufferSource buffers) {
+                                         PoseStack poseStack, GwoGeometryBatch buffers) {
         Matrix4f gunPose = poseStack == null ? null : poseStack.last().pose();
         renderMuzzleFlash(stack, definition, sampler, gunPose, buffers);
     }
 
     public static void renderMuzzleFlash(GunDefinition definition, JmeBonePoseSampler sampler,
-                                         Matrix4f gunPose, MultiBufferSource buffers) {
+                                         Matrix4f gunPose, GwoGeometryBatch buffers) {
         renderMuzzleFlash(ItemStack.EMPTY, definition, sampler, gunPose, buffers);
     }
 
     public static void renderMuzzleFlash(ItemStack stack, GunDefinition definition, JmeBonePoseSampler sampler,
-                                         Matrix4f gunPose, MultiBufferSource buffers) {
+                                         Matrix4f gunPose, GwoGeometryBatch buffers) {
         renderMuzzleFlash(stack, definition, sampler, gunPose, buffers, null);
     }
 
     public static void renderMuzzleFlash(ItemStack stack, GunDefinition definition, JmeBonePoseSampler sampler,
-                                         Matrix4f gunPose, MultiBufferSource buffers,
+                                         Matrix4f gunPose, GwoGeometryBatch buffers,
                                          FirstPersonGunRenderContext graphContext) {
         renderMuzzleFlash(stack, definition, sampler, gunPose, buffers, graphContext,
-                LightTexture.FULL_BRIGHT);
+                LightCoordsUtil.FULL_BRIGHT);
     }
 
     public static void renderMuzzleFlash(ItemStack stack, GunDefinition definition, JmeBonePoseSampler sampler,
-                                         Matrix4f gunPose, MultiBufferSource buffers,
+                                         Matrix4f gunPose, GwoGeometryBatch buffers,
                                          FirstPersonGunRenderContext graphContext, int packedLight) {
         FxRenderSession session = FxRenderSession.of(stack, definition, sampler, gunPose, buffers, graphContext);
         recordPendingTracers(session);
@@ -347,17 +347,17 @@ public final class FirstPersonShellRenderer {
                                    JmeBonePoseSampler sampler,
                                    PoseStack poseStack,
                                    Matrix4f gunPose,
-                                   MultiBufferSource buffers,
+                                   GwoGeometryBatch buffers,
                                    FirstPersonGunRenderContext graphContext) {
         static FxRenderSession of(ItemStack stack, GunDefinition definition, JmeBonePoseSampler sampler,
-                                  PoseStack poseStack, MultiBufferSource buffers,
+                                  PoseStack poseStack, GwoGeometryBatch buffers,
                                   FirstPersonGunRenderContext graphContext) {
             Matrix4f gunPose = poseStack == null ? null : poseStack.last().pose();
             return new FxRenderSession(stack, definition, sampler, poseStack, gunPose, buffers, graphContext);
         }
 
         static FxRenderSession of(ItemStack stack, GunDefinition definition, JmeBonePoseSampler sampler,
-                                  Matrix4f gunPose, MultiBufferSource buffers,
+                                  Matrix4f gunPose, GwoGeometryBatch buffers,
                                   FirstPersonGunRenderContext graphContext) {
             return new FxRenderSession(stack, definition, sampler, null, gunPose, buffers, graphContext);
         }

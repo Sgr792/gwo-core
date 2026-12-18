@@ -1,6 +1,5 @@
 package com.sgr792.gwo.entity.target;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.*;
 import net.minecraft.world.*;
 import net.minecraft.world.entity.*;
@@ -16,8 +15,7 @@ import net.minecraft.world.phys.*;
 import net.minecraft.world.phys.shapes.*;
 
 public final class TargetBlock extends BaseEntityBlock {
-    public static final MapCodec<TargetBlock> CODEC = simpleCodec(TargetBlock::new);
-    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty UPPER = BooleanProperty.create("upper");
     public static final BooleanProperty DOWN = BooleanProperty.create("down");
     // Preserve the property so that an old extension cannot deserialize as a real target.
@@ -38,7 +36,6 @@ public final class TargetBlock extends BaseEntityBlock {
                 .setValue(UPPER, false).setValue(DOWN, false).setValue(EXTENSION, 0));
     }
 
-    @Override protected MapCodec<? extends BaseEntityBlock> codec() { return CODEC; }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) {
         builder.add(FACING, UPPER, DOWN, EXTENSION);
     }
@@ -95,11 +92,11 @@ public final class TargetBlock extends BaseEntityBlock {
 
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (player.isSpectator() || !player.mayBuild()) return InteractionResult.PASS;
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             var target = targetAt(level, pos);
             if (target != null) target.resetEarly();
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.CONSUME;
     }
 
     static boolean retireLegacyExtensions(Level level, BlockPos root, BlockState state, boolean loadedOnly) {
@@ -115,27 +112,27 @@ public final class TargetBlock extends BaseEntityBlock {
         return complete;
     }
 
-    @Override protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean moving) {
-        if (!state.is(next.getBlock()) && state.getValue(EXTENSION) == 0) {
+    @Override protected void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean moving) {
+        if (!state.is(level.getBlockState(pos).getBlock()) && state.getValue(EXTENSION) == 0) {
             boolean upper = state.getValue(UPPER);
-            if (!upper && level.getBlockEntity(pos) instanceof TargetBlockEntity target && target.hasLegacyExtensions())
-                retireLegacyExtensions(level, pos, state, false);
             var otherPos = upper ? pos.below() : pos.above();
             var other = level.getBlockState(otherPos);
             if (other.is(this) && other.getValue(EXTENSION) == 0 && other.getValue(UPPER) != upper)
                 level.removeBlock(otherPos, false);
         }
-        super.onRemove(state, level, pos, next, moving);
+        super.affectNeighborsAfterRemoval(state, level, pos, moving);
     }
 
-    @Override protected BlockState updateShape(BlockState state, Direction direction, BlockState neighbor, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+    @Override protected BlockState updateShape(BlockState state, net.minecraft.world.level.LevelReader level,
+            net.minecraft.world.level.ScheduledTickAccess ticks, BlockPos pos, Direction direction,
+            BlockPos neighborPos, BlockState neighbor, net.minecraft.util.RandomSource random) {
         if (!state.getValue(UPPER) && state.getValue(EXTENSION) == 0 && direction == Direction.DOWN
                 && !neighbor.isFaceSturdy(level, neighborPos, Direction.UP)) return Blocks.AIR.defaultBlockState();
-        return super.updateShape(state, direction, neighbor, level, pos, neighborPos);
+        return super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
     }
 
     @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        return !level.isClientSide && !state.getValue(UPPER) && state.getValue(EXTENSION) == 0
+        return !level.isClientSide() && !state.getValue(UPPER) && state.getValue(EXTENSION) == 0
                 ? createTickerHelper(type, TargetRegistration.ENTITY.get(), TargetBlockEntity::tick) : null;
     }
 }

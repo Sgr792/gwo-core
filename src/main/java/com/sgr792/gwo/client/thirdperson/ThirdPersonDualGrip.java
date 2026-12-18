@@ -5,11 +5,11 @@ import com.sgr792.gwo.client.jme.JmeBonePoseSampler;
 import com.sgr792.gwo.item.ContentWeaponItem;
 import com.sgr792.gwo.item.GunData;
 import net.minecraft.client.model.ArmedModel;
-import net.minecraft.client.model.PlayerModel;
-import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -32,22 +32,22 @@ public final class ThirdPersonDualGrip implements AutoCloseable {
         CURRENT.set(this);
     }
 
-    public static ThirdPersonDualGrip capture(LivingEntity entity, ItemStack stack, HumanoidArm arm,
-                                               ArmedModel model, PoseStack poses) {
-        if (arm != entity.getMainArm() || !(stack.getItem() instanceof ContentWeaponItem)
+    public static <S extends ArmedEntityRenderState> ThirdPersonDualGrip capture(S state, ItemStack stack, HumanoidArm arm,
+                                               ArmedModel<S> model, PoseStack poses) {
+        if (arm != state.mainArm || !(stack.getItem() instanceof ContentWeaponItem)
                 || !GunData.dualWield(stack)) return null;
-        boolean slim = entity instanceof AbstractClientPlayer player && player.getSkin().model() == PlayerSkin.Model.SLIM;
-        return new ThirdPersonDualGrip(stack, arm, palm(model, arm, poses, slim),
-                palm(model, arm.getOpposite(), poses, slim));
+        boolean slim = state instanceof AvatarRenderState player && player.skin.model() == PlayerModelType.SLIM;
+        return new ThirdPersonDualGrip(stack, arm, palm(state, model, arm, poses, slim),
+                palm(state, model, arm.getOpposite(), poses, slim));
     }
 
-    static Matrix4f palm(ArmedModel model, HumanoidArm arm, PoseStack poses, boolean slim) {
+    static <S extends ArmedEntityRenderState> Matrix4f palm(S state, ArmedModel<S> model, HumanoidArm arm, PoseStack poses, boolean slim) {
         poses.pushPose();
         try {
-            if (model instanceof PlayerModel<?> player) {
+            if (model instanceof PlayerModel player) {
                 (arm == HumanoidArm.RIGHT ? player.rightArm : player.leftArm).translateAndRotate(poses);
             } else {
-                model.translateToHand(arm, poses);
+                model.translateToHand(state, arm, poses);
             }
             // The wide arm's center is one pixel from its pivot, the slim arm's half a pixel.
             float center = (slim ? 0.5f : 1f) / 16f;
@@ -64,7 +64,7 @@ public final class ThirdPersonDualGrip implements AutoCloseable {
 
     public static ThirdPersonDualGrip current(ItemStack stack) {
         ThirdPersonDualGrip grip = CURRENT.get();
-        return grip != null && grip.stack == stack ? grip : null;
+        return grip != null && ItemStack.matches(grip.stack, stack) ? grip : null;
     }
 
     public void apply(JmeBonePoseSampler sampler, Matrix4f modelToView) {

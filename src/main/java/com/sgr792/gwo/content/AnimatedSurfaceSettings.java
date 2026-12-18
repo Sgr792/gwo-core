@@ -2,12 +2,12 @@ package com.sgr792.gwo.content;
 
 import com.google.gson.JsonObject;
 import java.util.List;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import static com.sgr792.gwo.content.GunJsonValues.*;
 
 /** Opt-in GPU material effects. The formulas are GWO adaptations, not Unreal material graphs. */
-public record AnimatedSurfaceSettings(int mode, ResourceLocation mask, ResourceLocation layer1,
-                                      ResourceLocation layer2, float strength, float parallax,
+public record AnimatedSurfaceSettings(int mode, Identifier mask, Identifier layer1,
+                                      Identifier layer2, float strength, float parallax,
                                       Screen screen, Energy energy) {
     public record Screen(float flowSpeed, float tiling0, float tiling1, float tiling2) {}
     public record Energy(float scanSpeed, float scanWidth, float sparkleSpeed, float sparkleTiling,
@@ -15,7 +15,7 @@ public record AnimatedSurfaceSettings(int mode, ResourceLocation mask, ResourceL
                          float lineIntensity, float patternPower, float linePower,
                          float energyWidth, float hardness, float red, float green, float blue) {}
 
-    public List<ResourceLocation> textures() { return List.of(mask, layer1, layer2); }
+    public List<Identifier> textures() { return List.of(mask, layer1, layer2); }
 
     public static AnimatedSurfaceSettings parse(JsonObject parent) {
         if (!parent.has("animated_surface")) return null;
@@ -28,7 +28,7 @@ public record AnimatedSurfaceSettings(int mode, ResourceLocation mask, ResourceL
             case "starfield" -> 4;
             default -> throw new IllegalArgumentException("Unknown animated_surface type: " + type);
         };
-        ResourceLocation mask = resource(j, "mask"), layer1 = resource(j, "layer1"), layer2 = resource(j, "layer2");
+        Identifier mask = resource(j, "mask"), layer1 = resource(j, "layer1"), layer2 = resource(j, "layer2");
         if (mask == null || layer1 == null)
             throw new IllegalArgumentException(type + " requires mask and layer1");
         if ((mode == 2 || mode == 4) && layer2 == null)

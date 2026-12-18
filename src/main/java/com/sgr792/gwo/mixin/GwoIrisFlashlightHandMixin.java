@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Optional Iris bridge: capture only after its buffered vanilla hands are flushed. */
+/** Iris 1.12 closes the hand render pass before releasing its prepared feature frame. */
 @Pseudo
 @Mixin(targets = "net.irisshaders.iris.pathways.HandRenderer", remap = false)
 public abstract class GwoIrisFlashlightHandMixin {
@@ -16,7 +16,7 @@ public abstract class GwoIrisFlashlightHandMixin {
         FlashlightModuleRenderer.beforeIrisHands();
     }
     @Inject(method = {"renderSolid", "renderTranslucent"}, at = @At(value = "INVOKE",
-            target = "Lnet/irisshaders/batchedentityrendering/impl/FullyBufferedMultiBufferSource;endBatch()V",
+            target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;close()V",
             shift = At.Shift.AFTER, remap = false), require = 0)
     private void gwo$afterFlashlightHands(CallbackInfo ci) {
         FlashlightModuleRenderer.captureHandDepth();

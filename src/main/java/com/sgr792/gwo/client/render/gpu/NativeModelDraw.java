@@ -234,7 +234,7 @@ public final class NativeModelDraw implements AutoCloseable {
             }
             if(failure!=null)throw failure;
         };
-        if(RenderSystem.isOnRenderThread())release.run();else RenderSystem.recordRenderCall(release::run);
+        if(RenderSystem.isOnRenderThread())release.run();else net.minecraft.client.Minecraft.getInstance().execute(release::run);
     }
     @Override public void close() {
         RuntimeException failure=null;

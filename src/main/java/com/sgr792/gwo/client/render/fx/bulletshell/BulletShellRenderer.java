@@ -7,7 +7,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.Set;
-import net.minecraft.client.renderer.MultiBufferSource;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -41,14 +41,14 @@ public final class BulletShellRenderer {
         TASKS.addFirst(task);
     }
 
-    public static void renderInFirstPerson(PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
+    public static void renderInFirstPerson(PoseStack poseStack, GwoGeometryBatch buffers, int packedLight) {
         if (IrisCompat.isRenderingShadowPass()) return;
 
             renderInFirstPersonProfiled(buffers, packedLight);
 
     }
 
-    private static void renderInFirstPersonProfiled(MultiBufferSource buffers, int packedLight) {
+    private static void renderInFirstPersonProfiled(GwoGeometryBatch buffers, int packedLight) {
         long now = System.currentTimeMillis();
         for (var iterator = TASKS.iterator(); iterator.hasNext();) {
             Task task = iterator.next();
@@ -77,7 +77,7 @@ public final class BulletShellRenderer {
                     task.rotatePitchSpeed * dt + task.rotXOffset,
                     task.rotateYawSpeed * dt + task.rotYOffset,
                     0.0F);
-            SHELL_POSE.mulPose(TEMP_ROTATION);
+            SHELL_POSE.rotate(TEMP_ROTATION);
             if (task.display.scale != 1.0F) {
                 SHELL_POSE.scale(task.display.scale, task.display.scale, task.display.scale);
             }

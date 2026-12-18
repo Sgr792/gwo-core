@@ -10,10 +10,7 @@ import java.util.TreeMap;
 final class AmmoIconModels {
     private AmmoIconModels() {}
 
-    static void collect(ExternalContentPacks.PackFiles files, Map<Integer, String> icons) throws IOException {
-        String path = "assets/gwo/models/item/ammo.json";
-        if (!files.exists(path)) return;
-        JsonObject model = files.json(path);
+    static void collect(JsonObject model, Map<Integer, String> icons) throws IOException {
         if (model == null || !model.has("overrides")) return;
         for (var entry : model.getAsJsonArray("overrides")) {
             var override = entry.getAsJsonObject();
@@ -31,24 +28,32 @@ final class AmmoIconModels {
 
     static JsonObject model(Map<Integer, String> icons) {
         JsonObject result = new JsonObject();
-        result.addProperty("parent", "minecraft:item/generated");
-        JsonObject textures = new JsonObject();
-        textures.addProperty("layer0", "minecraft:item/gold_nugget");
-        result.add("textures", textures);
+        JsonObject selector = new JsonObject();
+        selector.addProperty("type", "minecraft:range_dispatch");
+        selector.addProperty("property", "minecraft:custom_model_data");
+        selector.add("fallback", itemModel("gwo:item/ammo_fallback"));
+        result.add("model", selector);
         TreeMap<Integer, String> thresholds = new TreeMap<>();
         icons.forEach((number, model) -> {
             thresholds.put(number, model);
             if (number < Integer.MAX_VALUE && !icons.containsKey(number + 1))
                 thresholds.put(number + 1, "gwo:item/ammo_fallback");
         });
-        JsonArray overrides = new JsonArray();
+        JsonArray entries = new JsonArray();
         thresholds.forEach((number, model) -> {
-            JsonObject entry = new JsonObject(), predicate = new JsonObject();
-            predicate.addProperty("custom_model_data", number);
-            entry.add("predicate", predicate); entry.addProperty("model", model);
-            overrides.add(entry);
+            JsonObject entry = new JsonObject();
+            entry.addProperty("threshold", number);
+            entry.add("model", itemModel(model));
+            entries.add(entry);
         });
-        result.add("overrides", overrides);
+        selector.add("entries", entries);
         return result;
+    }
+
+    private static JsonObject itemModel(String id) {
+        JsonObject model = new JsonObject();
+        model.addProperty("type", "minecraft:model");
+        model.addProperty("model", id);
+        return model;
     }
 }

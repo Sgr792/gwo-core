@@ -6,7 +6,7 @@ import com.sgr792.gwo.content.*;
 import com.sgr792.gwo.item.GunData;
 
 import net.minecraft.core.registries.*;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.*;
@@ -14,32 +14,32 @@ import net.minecraft.world.item.*;
 import java.util.*;
 
 public record WorkbenchRecipe(
-        ResourceLocation id,
+        Identifier id,
         String category,
         List<Input> inputs,
         String resultType,
-        ResourceLocation resultId,
+        Identifier resultId,
         int count,
         int ticks,
         String json,
         String sourcePack) {
     public WorkbenchRecipe(
-            ResourceLocation id,
+            Identifier id,
             String category,
             List<Input> inputs,
             String resultType,
-            ResourceLocation resultId,
+            Identifier resultId,
             int count,
             int ticks,
             String json) {
         this(id, category, inputs, resultType, resultId, count, ticks, json, id.getNamespace());
     }
 
-    public record Input(String kind, ResourceLocation id, int count) {
+    public record Input(String kind, Identifier id, int count) {
         public boolean matches(ItemStack stack) {
             if (stack.isEmpty()) return false;
             return switch (kind) {
-                case "item" -> stack.is(BuiltInRegistries.ITEM.get(id));
+                case "item" -> stack.is(BuiltInRegistries.ITEM.getValue(id));
                 case "tag" -> stack.is(TagKey.create(Registries.ITEM, id));
                 case "ammo" -> stack.is(GwoMod.AMMO.get()) && id.equals(GunData.contentId(stack));
                 case "attachment" ->
@@ -50,10 +50,10 @@ public record WorkbenchRecipe(
         }
 
         public ItemStack display() {
-            if (kind.equals("item")) return new ItemStack(BuiltInRegistries.ITEM.get(id));
+            if (kind.equals("item")) return new ItemStack(BuiltInRegistries.ITEM.getValue(id));
             if (kind.equals("tag"))
                 return BuiltInRegistries.ITEM
-                        .getTag(TagKey.create(Registries.ITEM, id))
+                        .get(TagKey.create(Registries.ITEM, id))
                         .flatMap(set -> set.stream().findFirst())
                         .map(h -> new ItemStack(h))
                         .orElse(ItemStack.EMPTY);
@@ -68,7 +68,7 @@ public record WorkbenchRecipe(
     static WorkbenchRecipe parse(JsonObject o, String sourcePack) {
         if (o.toString().length() > 8192)
             throw new IllegalArgumentException("recipe JSON too large");
-        var id = ResourceLocation.parse(o.get("id").getAsString());
+        var id = Identifier.parse(o.get("id").getAsString());
         String kind = o.getAsJsonObject("result").get("type").getAsString();
         if (!Set.of("firearm", "ammo", "attachment").contains(kind))
             throw new IllegalArgumentException("result.type");
@@ -89,7 +89,7 @@ public record WorkbenchRecipe(
             list.add(
                     new Input(
                             k,
-                            ResourceLocation.parse(i.get(k).getAsString()),
+                            Identifier.parse(i.get(k).getAsString()),
                             integer(i, "count", 1, 512)));
         }
         var out = o.getAsJsonObject("result");
@@ -101,7 +101,7 @@ public record WorkbenchRecipe(
                 category,
                 List.copyOf(list),
                 kind,
-                ResourceLocation.parse(out.get("id").getAsString()),
+                Identifier.parse(out.get("id").getAsString()),
                 count,
                 integer(o, "craft_time_ticks", 1, 32000),
                 o.toString(),
@@ -119,7 +119,7 @@ public record WorkbenchRecipe(
         return make(resultType, resultId, count);
     }
 
-    public static ItemStack make(String kind, ResourceLocation id, int count) {
+    public static ItemStack make(String kind, Identifier id, int count) {
         ItemStack stack;
         switch (kind) {
             case "firearm" -> {

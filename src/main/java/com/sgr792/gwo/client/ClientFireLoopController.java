@@ -10,7 +10,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntSupplier;
 import net.minecraft.client.Minecraft;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Owns the client trigger loop clock and its cross-thread cancellation state. */
 final class ClientFireLoopController {
@@ -107,7 +106,7 @@ final class ClientFireLoopController {
         nextFireMs = 0L;
         identity = "";
         if (releasedIdentity != null && !releasedIdentity.isBlank()) {
-            PacketDistributor.sendToServer(new FireLoopReleasePayload(releasedIdentity));
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new FireLoopReleasePayload(releasedIdentity));
         }
         GunWeaponStatus.INSTANCE.stopFire();
     }

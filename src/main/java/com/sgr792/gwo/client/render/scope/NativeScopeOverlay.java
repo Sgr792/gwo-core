@@ -1,10 +1,9 @@
 package com.sgr792.gwo.client.render.scope;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.sgr792.gwo.client.MagnifiedScopeOptics;
 import com.sgr792.gwo.client.render.gpu.NativeModelDraw;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.*;
 
@@ -65,7 +64,7 @@ final class NativeScopeOverlay {
     private static int integer(java.util.Map<String,String> states,String key,int fallback){
         return com.sgr792.gwo.content.ModuleStateValues.integer(states.getOrDefault(key,Integer.toString(fallback)),key,fallback,1);
     }
-    private static void reticle(MagnifiedScopePostRenderer.Frame frame,MagnifiedScopeOptics.Point point,ResourceLocation texture,
+    private static void reticle(MagnifiedScopePostRenderer.Frame frame,MagnifiedScopeOptics.Point point,Identifier texture,
             float scale,boolean fixed,float alpha,float rotation,int tw,int th,int cu,int cv,int cw,int ch){
         if(point==null||texture==null||alpha<=.001f)return;
         var window=Minecraft.getInstance().getWindow();float width=Math.max(1,window.getWidth()),height=Math.max(1,window.getHeight());
@@ -77,16 +76,19 @@ final class NativeScopeOverlay {
         float va=MagnifiedScopeOptics.reticleTextureCoordinate(0,th,cv,ch,fixed),vs=MagnifiedScopeOptics.reticleTextureCoordinate(1,th,cv,ch,fixed)-va;
         draw(frame.nativeClip(),frame.modelView(),frame.projection(),texture,2,alpha,new float[]{ux*us,uy*us,ua+u0*us,vx*vs,vy*vs,va+v0*vs},null,0);
     }
-    static void draw(MagnifiedScopePostRenderer.Geometry geometry,Matrix4f view,Matrix4f projection,ResourceLocation texture,
+    static void draw(MagnifiedScopePostRenderer.Geometry geometry,Matrix4f view,Matrix4f projection,Identifier texture,
             int mode,float alpha,float[] uv,MagnifiedScopeOptics.Aperture pupil,float blackout){
+        if (!(Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTextureView()
+                instanceof com.mojang.renderpearl.backend.opengl.GlTextureView))
+            throw new IllegalStateException("The legacy signed-overlay JNI backend requires an OpenGL context");
         if(program==0)program=createProgram();
         int oldProgram=GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM),active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         boolean depth=GL11.glIsEnabled(GL11.GL_DEPTH_TEST),blend=GL11.glIsEnabled(GL11.GL_BLEND),cull=GL11.glIsEnabled(GL11.GL_CULL_FACE),write=GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
         int sr=GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB),dr=GL11.glGetInteger(GL14.GL_BLEND_DST_RGB),sa=GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA),da=GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
-        int shaderTexture=RenderSystem.getShaderTexture(0);GL13.glActiveTexture(GL13.GL_TEXTURE0);int oldTexture=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);int oldTexture=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         int bound=0,wrapS=0,wrapT=0;
         try {
-            if(texture!=null){RenderSystem.setShaderTexture(0,texture);bound=RenderSystem.getShaderTexture(0);GL11.glBindTexture(GL11.GL_TEXTURE_2D,bound);
+            if(texture!=null){bound=((com.mojang.renderpearl.backend.opengl.GlTextureView) Minecraft.getInstance().getTextureManager().getTexture(texture).textureView()).glId();GL11.glBindTexture(GL11.GL_TEXTURE_2D,bound);
                 wrapS=GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_S);wrapT=GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_T);
                 if(mode==2){GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_S,GL12.GL_CLAMP_TO_EDGE);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_T,GL12.GL_CLAMP_TO_EDGE);}}
             GL11.glDisable(GL11.GL_DEPTH_TEST);GL11.glDepthMask(false);GL11.glDisable(GL11.GL_CULL_FACE);GL11.glEnable(GL11.GL_BLEND);
@@ -99,7 +101,7 @@ final class NativeScopeOverlay {
             draw.drawSurfaces(draw.restPose(),view,0,(bone,mesh)->com.sgr792.gwo.client.render.TransparentNodeMatcher.matchesPathSegment(mesh,geometry.nativeNode()),null);
         } finally {
             if(bound!=0&&mode==2){GL11.glBindTexture(GL11.GL_TEXTURE_2D,bound);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_S,wrapS);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_T,wrapT);}
-            RenderSystem.setShaderTexture(0,shaderTexture);GL11.glBindTexture(GL11.GL_TEXTURE_2D,oldTexture);GL13.glActiveTexture(active);GL20.glUseProgram(oldProgram);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D,oldTexture);GL13.glActiveTexture(active);GL20.glUseProgram(oldProgram);
             GL14.glBlendFuncSeparate(sr,dr,sa,da);state(GL11.GL_DEPTH_TEST,depth);state(GL11.GL_BLEND,blend);state(GL11.GL_CULL_FACE,cull);GL11.glDepthMask(write);
         }
     }

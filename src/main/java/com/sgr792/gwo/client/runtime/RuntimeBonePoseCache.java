@@ -99,7 +99,7 @@ public final class RuntimeBonePoseCache {
             if(failure!=null)throw failure;
         };
         if(com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread())release.run();
-        else com.mojang.blaze3d.systems.RenderSystem.recordRenderCall(release::run);
+        else net.minecraft.client.Minecraft.getInstance().execute(release::run);
     }
 
     public static void nextFrame() {

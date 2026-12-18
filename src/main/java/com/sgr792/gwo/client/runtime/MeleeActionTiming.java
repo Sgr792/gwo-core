@@ -5,7 +5,7 @@ import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.item.GunData;
 import com.sgr792.gwo.runtime.ActionCatalog;
 import com.sgr792.gwo.runtime.RuntimeActionPhase;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** Shared client timing contract for melee impact, chain-open and visual recovery. */
@@ -105,7 +105,7 @@ public final class MeleeActionTiming {
         if (!(task instanceof RuntimeGunTaskHandler.AnimationDispatchTask animationTask)) return null;
         for (RuntimeGunTaskHandler.AnimationDispatch dispatch : animationTask.startEvents()) {
             ItemStack stack = dispatch == null ? ItemStack.EMPTY : dispatch.stack();
-            ResourceLocation id = stack == null || stack.isEmpty() ? null : GunData.contentId(stack);
+            Identifier id = stack == null || stack.isEmpty() ? null : GunData.contentId(stack);
             GunDefinition definition = id == null ? null : WeaponContentRegistry.get(id);
             if (definition != null) return definition.melee();
         }

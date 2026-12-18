@@ -14,7 +14,7 @@ import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -32,32 +32,32 @@ public final class RangefinderImpactClient {
     private static boolean ready;
     private static String identity = "";
     private static int revision;
-    private static ResourceLocation ammo;
+    private static Identifier ammo;
     private static GunDefinition definition;
     private static ResolvedBallisticProfile profile;
     private static boolean recoverable;
     private RangefinderImpactClient() {}
 
-    @SubscribeEvent public static void capture(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || IrisCompat.isRenderingShadowPass()) return;
+    @SubscribeEvent public static void capture(RenderLevelStageEvent.AfterLevel event) {
+        if (IrisCompat.isRenderingShadowPass()) return;
         Minecraft mc = Minecraft.getInstance();
         ready = mc.level != null && mc.player != null && mc.options.getCameraType().isFirstPerson();
         level = new WeakReference<>(mc.level);
         if (!ready) return;
-        VIEW.set(event.getModelViewMatrix()); PROJECTION.set(event.getProjectionMatrix());
-        camera = event.getCamera().getPosition();
+        VIEW.set(event.getModelViewMatrix()); PROJECTION.set(event.getLevelRenderState().cameraRenderState.projectionMatrix);
+        camera = event.getLevelRenderState().cameraRenderState.pos;
     }
 
     public static Marker predict(GunDefinition.ModuleDefinition module, GunRenderContext context) {
         Minecraft mc = Minecraft.getInstance();
-        if (!ready || mc.level != level.get() || mc.player == null || mc.screen != null
+        if (!ready || mc.level != level.get() || mc.player == null || mc.gui.screen() != null
                 || !context.firstPerson() || !GunWeaponStatus.INSTANCE.isOpticAiming()
                 || !(context.stack().getItem() instanceof ContentGunItem item)) return null;
         var reading = RangefinderClient.measurement(module, context);
         if (!Double.isFinite(reading.distance()) || reading.alpha() <= 0) return null;
         String nextIdentity = GunData.identityId(context.stack());
         int nextRevision = GunData.modifyId(context.stack());
-        ResourceLocation nextAmmo = GunData.loadedAmmoType(context.stack());
+        Identifier nextAmmo = GunData.loadedAmmoType(context.stack());
         if (profile == null || !identity.equals(nextIdentity) || revision != nextRevision
                 || definition != context.definition() || !Objects.equals(ammo, nextAmmo)) {
             identity = nextIdentity; revision = nextRevision; definition = context.definition(); ammo = nextAmmo;

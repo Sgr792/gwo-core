@@ -19,9 +19,9 @@ import com.sgr792.gwo.item.GunData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.resources.PlayerSkin;
-import net.minecraft.resources.ResourceLocation;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import java.util.HashMap;
@@ -34,8 +34,8 @@ public final class FirstPersonRenderContext implements AutoCloseable {
     private static final String POSE_COMPATIBILITY_STATE = "pose:shared";
     private static FirstPersonPoseFrame frame;
     private static RuntimeAnimationSnapshot validatedSnapshot;
-    private static ResourceLocation armTexture;
-    private static PlayerSkin.Model armModel;
+    private static Identifier armTexture;
+    private static net.minecraft.world.entity.player.PlayerModelType armModel;
     private static String armKey;
     private static com.sgr792.gwo.client.runtime.PoseStructureCoordinator poseCoordinator;
     private static final PoseFrameViewPool POSE_VIEWS = new PoseFrameViewPool();
@@ -58,10 +58,10 @@ public final class FirstPersonRenderContext implements AutoCloseable {
     public static FirstPersonRenderContext create(ItemStack stack, GunDefinition definition,
                                                   GltfModelCache.BakedGltfModel model,
                                                   GunAnimationCache.AnimationSet animationSet,
-                                                  ResourceLocation texture,
+                                                  Identifier texture,
                                                   ItemDisplayContext displayContext,
                                                   PoseStack poseStack,
-                                                  MultiBufferSource buffers,
+                                                  GwoGeometryBatch buffers,
                                                   int packedLight,
                                                   int packedOverlay) {
 
@@ -73,10 +73,10 @@ public final class FirstPersonRenderContext implements AutoCloseable {
     public static FirstPersonRenderContext create(ItemStack stack, GunDefinition definition,
                                                   GltfModelCache.BakedGltfModel model,
                                                   GunAnimationCache.AnimationSet animationSet,
-                                                  ResourceLocation texture,
+                                                  Identifier texture,
                                                   ItemDisplayContext displayContext,
                                                   PoseStack poseStack,
-                                                  MultiBufferSource buffers,
+                                                  GwoGeometryBatch buffers,
                                                   int packedLight,
                                                   int packedOverlay,
                                                   float partialTick) {
@@ -98,7 +98,7 @@ public final class FirstPersonRenderContext implements AutoCloseable {
 
     public static void clearFrame() {
         if(com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread())POSE_VIEWS.clear();
-        else com.mojang.blaze3d.systems.RenderSystem.recordRenderCall(POSE_VIEWS::clear);
+        else net.minecraft.client.Minecraft.getInstance().execute(POSE_VIEWS::clear);
         frame = null;
         validatedSnapshot = null;
         armTexture = null;
@@ -149,9 +149,9 @@ public final class FirstPersonRenderContext implements AutoCloseable {
     public static PoseFrameView.Lease poseFrame(ItemStack stack, GunDefinition definition,
                                                   GltfModelCache.BakedGltfModel model,
                                                   GunAnimationCache.AnimationSet animationSet,
-                                                  ResourceLocation texture,
+                                                  Identifier texture,
                                                   float partialTick) {
-        ResourceLocation contentId = GunData.contentId(stack);
+        Identifier contentId = GunData.contentId(stack);
         int ammo = ClientAmmoPrediction.ammo(stack);
         RuntimeBaseSample baseSample = runtimeBaseSample(stack, definition, partialTick, ammo);
         ClientModuleTreeCache.Snapshot moduleSnapshot = ClientModuleTreeCache.get(stack);
@@ -219,8 +219,8 @@ public final class FirstPersonRenderContext implements AutoCloseable {
         return rebuild.get();
     }
 
-    static boolean sameResource(FirstPersonPoseFrame current, ResourceLocation contentId,
-            GltfModelCache.BakedGltfModel model, ResourceLocation texture, String itemIdentity) {
+    static boolean sameResource(FirstPersonPoseFrame current, Identifier contentId,
+            GltfModelCache.BakedGltfModel model, Identifier texture, String itemIdentity) {
         return current != null && java.util.Objects.equals(current.contentId(), contentId)
                 && current.model() == model && java.util.Objects.equals(current.fallbackTexture(), texture)
                 && java.util.Objects.equals(current.itemIdentity(), itemIdentity);
@@ -246,10 +246,10 @@ public final class FirstPersonRenderContext implements AutoCloseable {
         return AnimationPose.runtime(model, animationSet, snapshot.poseGraph(), definition, partialTick);
     }
 
-    private record ResourceIdentity(ResourceLocation contentId, PoseStructuralKey.IdentityRef model,
-                                    ResourceLocation texture, String itemIdentity) {
-        private ResourceIdentity(ResourceLocation contentId, GltfModelCache.BakedGltfModel model,
-                ResourceLocation texture, String itemIdentity) {
+    private record ResourceIdentity(Identifier contentId, PoseStructuralKey.IdentityRef model,
+                                    Identifier texture, String itemIdentity) {
+        private ResourceIdentity(Identifier contentId, GltfModelCache.BakedGltfModel model,
+                Identifier texture, String itemIdentity) {
             this(contentId, PoseStructuralKey.IdentityRef.of(model), texture, itemIdentity);
         }
     }
@@ -269,10 +269,10 @@ public final class FirstPersonRenderContext implements AutoCloseable {
     private static String armProfileKey() {
         if (Minecraft.getInstance().player instanceof AbstractClientPlayer player) {
             PlayerSkin skin = player.getSkin();
-            if (armKey == null || armModel != skin.model() || !skin.texture().equals(armTexture)) {
-                armTexture = skin.texture();
+            if (armKey == null || armModel != skin.model() || !skin.body().texturePath().equals(armTexture)) {
+                armTexture = skin.body().texturePath();
                 armModel = skin.model();
-                armKey = (armModel == PlayerSkin.Model.SLIM ? "slim|" : "wide|") + armTexture;
+                armKey = (armModel == net.minecraft.world.entity.player.PlayerModelType.SLIM ? "slim|" : "wide|") + armTexture;
             }
             return armKey;
         }

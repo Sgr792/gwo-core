@@ -1,14 +1,14 @@
 package com.sgr792.gwo.client.render.fx;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import com.sgr792.gwo.client.render.GwoEffectBatch;
+import com.sgr792.gwo.client.render.HandProjection;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.sgr792.gwo.client.render.GwoRenderTypes;
 import com.sgr792.gwo.client.render.context.GunRenderContext;
 import com.sgr792.gwo.compat.IrisCompat;
 import com.sgr792.gwo.item.GunData;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector3d;
@@ -19,7 +19,6 @@ import java.util.*;
 public final class WeaponHeatRenderer {
     private record Key(UUID owner,String gun,boolean firstPerson) {}
     private static final LinkedHashMap<Key,HeatParticleTrail> TRAILS=new LinkedHashMap<>(16,.75F,true);
-    private static final ByteBufferBuilder BUFFER=new ByteBufferBuilder(32768);
     private static Object level;
     private static boolean firstPerson;
     private WeaponHeatRenderer() {}
@@ -33,9 +32,10 @@ public final class WeaponHeatRenderer {
         if(mc.level==null || !config.enabled())return;
         float heat=WeaponHeatEffects.heat(context,owner);
         double now=(mc.level.getGameTime()+context.partialTick())/20.0;
-        var camera=mc.gameRenderer.getMainCamera();var cameraPosition=camera.getPosition();
+        var camera=mc.gameRenderer.mainCamera();var cameraPosition=camera.position();
         Quaternionf toWorld=new Quaternionf(camera.rotation()),toView=new Quaternionf(toWorld).conjugate();
-        Matrix4f viewGun=new Matrix4f(RenderSystem.getModelViewMatrix()).mul(gunPose);
+        var cameraState=mc.gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+        Matrix4f viewGun=context.firstPerson()?new Matrix4f(gunPose):new Matrix4f(cameraState.viewRotationMatrix).mul(gunPose);
         if(!context.firstPerson() && viewGun.getTranslation(new Vector3f()).lengthSquared()>24*24)return;
         var origins=new ArrayList<Vector3d>();var outward=new ArrayList<Vector3f>();
         Vector3f gunUp=viewGun.transformDirection(new Vector3f(0,1,0)).normalize();
@@ -61,21 +61,16 @@ public final class WeaponHeatRenderer {
         var particles=new ArrayList<>(trail.particles);
         particles.sort(Comparator.comparingDouble((HeatParticleTrail.Particle p)->p.position(now)
                 .distanceSquared(cameraPosition.x,cameraPosition.y,cameraPosition.z)).reversed());
-        var buffers=MultiBufferSource.immediate(BUFFER);
-        java.nio.ByteBuffer previousMask=org.lwjgl.BufferUtils.createByteBuffer(4);
-        org.lwjgl.opengl.GL11.glGetBooleanv(org.lwjgl.opengl.GL11.GL_COLOR_WRITEMASK,previousMask);
-        RenderSystem.colorMask(true,true,true,true);
-        RenderSystem.getModelViewStack().pushMatrix();
-        RenderSystem.getModelViewStack().identity();RenderSystem.applyModelViewMatrix();
-        try(var capture=IrisLaserLayer.begin()) {
-            // Do not fall back into an Iris-owned entity target if depth capture is unavailable.
-            if(IrisCompat.isShaderPackInUse() && capture==null) {
-                return;
+        var projection=context.firstPerson()?HandProjection.matrix():cameraState.projectionMatrix;
+        java.util.function.Consumer<GwoGeometryBatch> draw=buffers -> {
+            Matrix4f inverse=new Matrix4f();
+            if (!context.firstPerson() && buffers==context.buffers() && !buffers.cameraSpace()) {
+                inverse.set(cameraState.viewRotationMatrix).invert();
             }
             for(var p:particles) {
                 var pos=p.position(now).sub(cameraPosition.x,cameraPosition.y,cameraPosition.z);
                 var center=new Vector3f((float)pos.x,(float)pos.y,(float)pos.z).rotate(toView);
-                org.joml.Vector4f clip=new org.joml.Vector4f(center,1F).mul(RenderSystem.getProjectionMatrix());
+                org.joml.Vector4f clip=new org.joml.Vector4f(center,1F).mul(projection);
                 if(clip.w<=0F)continue;
                 float age=(float)((now-p.born())/p.life());
                     var sink=buffers.getBuffer(GwoRenderTypes.WEAPON_HEAT_SMOKE);
@@ -83,18 +78,24 @@ public final class WeaponHeatRenderer {
                     float radius=p.size()*(.65F+age*.8F);
                     int light=java.lang.Math.max((context.packedLight()>>4)&15,(context.packedLight()>>20)&15);
                     float shade=.6F+.35F*light/15F;
-                    quad(sink,center,radius,radius*1.25F,p.rotation()+age*.18F,u,v,u+.125F,v+.125F,
+                    quad(sink,inverse,center,radius,radius*1.25F,p.rotation()+age*.18F,u,v,u+.125F,v+.125F,
                             shade,shade,shade,p.alpha(now));
             }
-            buffers.endBatch();
-        } finally {
-            RenderSystem.getModelViewStack().popMatrix();RenderSystem.applyModelViewMatrix();
-            RenderSystem.colorMask(previousMask.get(0)!=0,previousMask.get(1)!=0,previousMask.get(2)!=0,previousMask.get(3)!=0);
+            buffers.endBatch(GwoRenderTypes.WEAPON_HEAT_SMOKE);
+        };
+        try(var capture=IrisLaserLayer.begin()) {
+            if(capture==null) {
+                draw.accept(context.buffers());
+            } else {
+                var depth = context.firstPerson() ? HandProjection.depth()
+                        : mc.gameRenderer.mainRenderTarget().getDepthTextureView();
+                GwoEffectBatch.render("GWO heat", projection, capture.color(), depth, draw);
+            }
         }
     }
-    private static void quad(VertexConsumer out,Vector3f p,float x,float y,float angle,
+    private static void quad(VertexConsumer out,Matrix4f inverse,Vector3f p,float x,float y,float angle,
                              float u0,float v0,float u1,float v1,float r,float g,float b,float a) {
-        Matrix4f m=new Matrix4f().translation(p).rotateZ(angle);
+        Matrix4f m=new Matrix4f(inverse).translate(p).rotateZ(angle);
         out.addVertex(m,-x,-y,0).setColor(r,g,b,a).setUv(u0,v1).setUv2(240,240);
         out.addVertex(m,x,-y,0).setColor(r,g,b,a).setUv(u1,v1).setUv2(240,240);
         out.addVertex(m,x,y,0).setColor(r,g,b,a).setUv(u1,v0).setUv2(240,240);

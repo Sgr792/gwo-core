@@ -4,7 +4,7 @@ import com.sgr792.gwo.GwoMod;
 import com.sgr792.gwo.item.GunData;
 import java.util.*;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** A screen-local view of the vanilla tab stacks. Filtering never changes stack data. */
@@ -65,7 +65,7 @@ public final class CreativeInventoryCatalog {
         });
         List<Entry> entries = new ArrayList<>();
         for (ItemStack stack : stacks) {
-            ResourceLocation id = GunData.contentId(stack);
+            Identifier id = GunData.contentId(stack);
             String identity = id == null ? BuiltInRegistries.ITEM.getKey(stack.getItem()).toString() : id.toString();
             Category category = Category.OTHER;
             String subtype = "";
@@ -92,14 +92,14 @@ public final class CreativeInventoryCatalog {
                 packs = Set.of(source(ExternalContentPacks.weaponSource(id), id));
             }
             Set<String> tags = new HashSet<>();
-            stack.getTags().forEach(tag -> tags.add(tag.location().toString()));
+            stack.typeHolder().tags().forEach(tag -> tags.add(tag.location().toString()));
             entries.add(new Entry(stack, new Metadata(identity, stack.getHoverName().getString(),
                     category, subtype, packs, sort, tags)));
         }
         return new CreativeInventoryCatalog(entries);
     }
 
-    private static String source(String source, ResourceLocation id) {
+    private static String source(String source, Identifier id) {
         return source == null || source.isBlank() ? id.getNamespace() : source;
     }
 

@@ -1,7 +1,6 @@
 package com.sgr792.gwo.client.gui;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.modular.HybridSightState;
 import com.sgr792.gwo.modular.ModuleTree;
@@ -10,11 +9,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.sgr792.gwo.client.render.GwoImageTexture;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
@@ -26,9 +26,11 @@ final class RefitReticlePreview implements AutoCloseable {
     private List<ModuleTree.Unit> lastPreviewUnits;
     private Source source;
     private Key uploaded;
-    private ResourceLocation textureId;
+    private static final java.util.concurrent.atomic.AtomicLong IDS = new java.util.concurrent.atomic.AtomicLong();
+    private final GwoImageTexture texture = new GwoImageTexture(
+            Identifier.fromNamespaceAndPath("gwo", "dynamic/refit_reticle_" + IDS.incrementAndGet()), FilterMode.LINEAR);
 
-    void draw(GuiGraphics graphics, RefitAttachmentDetailLayout.Rect panel, GunDefinition.ModuleDefinition module,
+    void draw(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout.Rect panel, GunDefinition.ModuleDefinition module,
               ItemStack stack, List<ModuleTree.Unit> installed, List<ModuleTree.Unit> previewUnits, double pixelsPerUnit) {
         if (module == null) return;
         if (module != selected || previewUnits != lastPreviewUnits) {
@@ -51,25 +53,20 @@ final class RefitReticlePreview implements AutoCloseable {
         int reference = source.magnified() ? bounds.width() : Math.min(38, bounds.width());
         int side = Math.max(1, Math.round(reference * source.displayScale()));
         var image = new RefitAttachmentDetailLayout.Rect(bounds.centerX() - side / 2, bounds.centerY() - side / 2, side, side);
-        int size = Mth.clamp((int) Math.round(image.width() * pixelsPerUnit), 1, 512);
+        int size = Math.clamp((int) Math.round(image.width() * pixelsPerUnit), 1, 512);
         if (uploaded == null || uploaded.source() != source || uploaded.size() != size) {
             if (!prepare(new Key(source, size))) return;
         }
         if (source.magnified()) {
             graphics.fill(image.x(), image.y(), image.right(), image.bottom(), 0xff879093);
         }
-        graphics.flush();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        graphics.blit(textureId, image.x(), image.y(), image.width(), image.height(), 0, 0, size, size, size, size);
-        RenderSystem.disableBlend();
+        graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, texture.id(), image.x(), image.y(), 0, 0, image.width(), image.height(), size, size, size, size);
     }
 
     private boolean prepare(Key key) {
-        var minecraft = Minecraft.getInstance();
         var future = samples.get(key);
         if (future == null) {
-            var resources = minecraft.getResourceManager();
+            var resources = Minecraft.getInstance().getResourceManager();
             future = CompletableFuture.supplyAsync(() -> read(resources, key), Util.backgroundExecutor());
             samples.put(key, future);
             if (samples.size() > 16) samples.pollFirstEntry().getValue().cancel(false);
@@ -77,15 +74,12 @@ final class RefitReticlePreview implements AutoCloseable {
         if (!future.isDone() || future.isCompletedExceptionally()) return false;
         int[] pixels = future.getNow(null);
         if (pixels == null) return false;
-        var image = new NativeImage(key.size(), key.size(), false);
-        for (int y = 0; y < key.size(); y++) {
-            for (int x = 0; x < key.size(); x++) image.setPixelRGBA(x, y, pixels[y * key.size() + x]);
+        try (var image = new NativeImage(key.size(), key.size(), false)) {
+            for (int y = 0; y < key.size(); y++) {
+                for (int x = 0; x < key.size(); x++) image.setPixelABGR(x, y, pixels[y * key.size() + x]);
+            }
+            texture.upload(image);
         }
-        var texture = new DynamicTexture(image);
-        var manager = minecraft.getTextureManager();
-        if (textureId == null) textureId = manager.register("gwo_refit_reticle", texture);
-        else manager.register(textureId, texture);
-        texture.setFilter(true, false);
         uploaded = key;
         return true;
     }
@@ -113,7 +107,7 @@ final class RefitReticlePreview implements AutoCloseable {
                 for (int iy = (int) top; iy < Math.min(image.getHeight(), Math.ceil(bottom)); iy++) {
                     double overlapY = Math.min(bottom, iy + 1) - Math.max(top, iy);
                     for (int ix = (int) left; ix < Math.min(image.getWidth(), Math.ceil(right)); ix++) {
-                        int abgr = image.getPixelRGBA(ix, iy);
+                        int abgr = net.minecraft.util.ARGB.toABGR(image.getPixel(ix, iy));
                         int a = abgr >>> 24;
                         if (a == 0) continue;
                         double weight = a * overlapY * (Math.min(right, ix + 1) - Math.max(left, ix));
@@ -134,7 +128,7 @@ final class RefitReticlePreview implements AutoCloseable {
         return out;
     }
 
-    record Source(ResourceLocation texture, boolean magnified, float displayScale,
+    record Source(Identifier texture, boolean magnified, float displayScale,
                   int u, int v, int width, int height, int canvasWidth, int canvasHeight) {
         static Source resolve(GunDefinition.ModuleDefinition module, HybridSightState.Channel channel) {
             boolean scope = channel == HybridSightState.Channel.SCOPE;
@@ -144,7 +138,7 @@ final class RefitReticlePreview implements AutoCloseable {
             var texture = module.reticleTexture();
             if (texture == null) {
                 String path = HybridSightState.opticalState(module, "reticle_texture", scope, "");
-                if (path.isBlank() || (texture = ResourceLocation.tryParse(path)) == null) return null;
+                if (path.isBlank() || (texture = Identifier.tryParse(path)) == null) return null;
             }
             Map<String, String> states = module.states();
             boolean fixed = Boolean.parseBoolean(HybridSightState.opticalState(module, "reticle_fixed_screen_size", scope, "false"));
@@ -154,7 +148,7 @@ final class RefitReticlePreview implements AutoCloseable {
             float scale = 1;
             try {
                 float value = Float.parseFloat(states.getOrDefault("reticle_preview_scale", "1"));
-                if (Float.isFinite(value)) scale = Mth.clamp(value, .1F, 1);
+                if (Float.isFinite(value)) scale = Math.clamp(value, .1F, 1);
             } catch (NumberFormatException ignored) {}
             int cw = number(states, "reticle_preview_texture_width", 256, 1);
             int ch = number(states, "reticle_preview_texture_height", 256, 1);
@@ -165,7 +159,7 @@ final class RefitReticlePreview implements AutoCloseable {
 
         private static int number(Map<String, String> states, String key, int fallback, int min) {
             try {
-                return Mth.clamp(Integer.parseInt(states.getOrDefault(key, Integer.toString(fallback))), min, 16384);
+                return Math.clamp(Integer.parseInt(states.getOrDefault(key, Integer.toString(fallback))), min, 16384);
             } catch (NumberFormatException ignored) {
                 return fallback;
             }
@@ -177,8 +171,7 @@ final class RefitReticlePreview implements AutoCloseable {
     @Override public void close() {
         for (var future : samples.values()) future.cancel(false);
         samples.clear();
-        if (textureId != null) Minecraft.getInstance().getTextureManager().release(textureId);
-        textureId = null;
+        texture.close();
         uploaded = null;
     }
 }

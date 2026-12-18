@@ -36,7 +36,7 @@ public final class ThirdPersonTracerPoseManager {
         long now = System.currentTimeMillis();
         prune(now);
         Vector3f relative = rawMuzzlePose.getTranslation(new Vector3f());
-        Vec3 camera = minecraft.gameRenderer.getMainCamera().getPosition();
+        Vec3 camera = minecraft.gameRenderer.mainCamera().position();
         Vec3 muzzleWorld = camera.add(relative.x(), relative.y(), relative.z());
         Vector3f axis = rawMuzzlePose.transformDirection(new Vector3f(1.0F, 0.0F, 0.0F));
         if (axis.lengthSquared() < 1.0E-8F) return;

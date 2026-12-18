@@ -253,7 +253,7 @@ public final class ModuleTreeEditor {
         Set<String> beforeNodes = nodeIds(before);
         Set<String> afterNodes = nodeIds(after);
         CompoundTag migrated = new CompoundTag();
-        for (String key : states.getAllKeys()) {
+        for (String key : states.keySet()) {
             Tag value = states.get(key);
             if (value == null) continue;
             String migratedKey = migratedStateKey(key, rewrites, beforeNodes, afterNodes);
@@ -413,7 +413,7 @@ public final class ModuleTreeEditor {
     private static Tag rewriteTag(Tag tag, Map<String, String> rewrites,
                                   Set<String> beforeNodes, Set<String> afterNodes) {
         if (tag instanceof StringTag stringTag) {
-            String value = stringTag.getAsString();
+            String value = stringTag.value();
             String rewritten = rewrites.get(value);
             if (rewritten != null) return StringTag.valueOf(rewritten);
             if (afterNodes.contains(value)) return tag;
@@ -421,7 +421,7 @@ public final class ModuleTreeEditor {
         }
         if (tag instanceof CompoundTag compound) {
             CompoundTag copy = new CompoundTag();
-            for (String key : compound.getAllKeys()) {
+            for (String key : compound.keySet()) {
                 Tag value = compound.get(key);
                 if (value != null) {
                     Tag rewritten = rewriteTag(value.copy(), rewrites, beforeNodes, afterNodes);

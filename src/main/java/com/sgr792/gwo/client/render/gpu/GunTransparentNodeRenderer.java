@@ -1,10 +1,12 @@
 package com.sgr792.gwo.client.render.gpu;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.sgr792.gwo.client.GltfModelCache;
 import com.sgr792.gwo.client.render.context.GunRenderContext;
 import com.sgr792.gwo.client.render.context.GunVisualState;
 import java.util.function.Predicate;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 /** Submits receiver-owned transparent bone meshes through the buffered GPU path. */
 public final class GunTransparentNodeRenderer {
@@ -35,7 +37,7 @@ public final class GunTransparentNodeRenderer {
                         (boneName, meshName) -> !hiddenBone.test(boneName)
                                 && entry.matches(boneName, meshName)
                                 && !(weighted && WeightedGltfMeshRenderer.deforms(model, meshName)),
-                        RenderType.entityTranslucent(material.diffuse()));
+                        RenderTypes.entityTranslucent(material.diffuse()));
             }
         }
     }

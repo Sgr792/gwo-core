@@ -3,9 +3,10 @@ package com.sgr792.gwo.client.render.fx;
 import com.sgr792.gwo.entity.projectile.GrenadeParticles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.ParticleRenderType;
+import net.minecraft.client.particle.ParticleResources;
+import net.minecraft.client.core.registries.ClientRegistries;
 import net.minecraft.client.particle.SpriteSet;
-import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -16,30 +17,32 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+import net.neoforged.neoforge.registries.RegisterEvent;
 
 public final class GrenadeBlastParticles {
     private static final GrenadeBlastLayout.Budget BUDGET = new GrenadeBlastLayout.Budget();
     private GrenadeBlastParticles() {}
 
-    public static void register(RegisterParticleProvidersEvent event) {
-        event.registerSpriteSet(GrenadeParticles.BLAST.get(), sprites -> (type, level, x, y, z, dx, dy, dz) -> {
+    public static void register(RegisterEvent event) {
+        event.register(ClientRegistries.PARTICLE_PROVIDER, GrenadeParticles.BLAST.getId(), () ->
+                ParticleResources.instantiateSpriteParticleRegistration(GrenadeParticles.BLAST.get(),
+                        sprites -> (type, level, x, y, z, dx, dy, dz, random) -> {
             emit(level, new Vec3(x, y, z), sprites, type.power());
             // This provider expands one authoritative blast into bounded client particles.
             return null;
-        });
+        }));
     }
 
     private static void emit(ClientLevel level, Vec3 center, SpriteSet sprites, float power) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level != level || mc.gameRenderer.getMainCamera().getPosition().distanceToSqr(center) > 64 * 64) return;
+        if (mc.level != level || mc.gameRenderer.mainCamera().position().distanceToSqr(center) > 64 * 64) return;
         boolean water = level.getFluidState(BlockPos.containing(center)).is(FluidTags.WATER);
         BlockHitResult surface = water ? null : nearestSurface(level, center);
-        Vec3 normal = surface == null ? null : Vec3.atLowerCornerOf(surface.getDirection().getNormal());
+        Vec3 normal = surface == null ? null : surface.getDirection().getUnitVec3();
         var state = surface == null ? null : level.getBlockState(surface.getBlockPos());
         int color = state == null ? 0x908579 : state.getMapColor(level, surface.getBlockPos()).col;
         int quality = mc.options.particles().get().ordinal();
-        var pieces = GrenadeBlastLayout.create(quality, water, normal, level.random.nextLong(), power);
+        var pieces = GrenadeBlastLayout.create(quality, water, normal, level.getRandom().nextLong(), power);
         int count = BUDGET.claim(level.getGameTime(), pieces.size(), quality);
         for (int i = 0; i < count; i++) {
             var piece = pieces.get(i);
@@ -51,11 +54,11 @@ public final class GrenadeBlastParticles {
             var obstruction = level.clip(new ClipContext(start, origin, ClipContext.Block.COLLIDER,
                     ClipContext.Fluid.NONE, CollisionContext.empty()));
             if (obstruction.getType() != HitResult.Type.MISS)
-                origin = obstruction.getLocation().add(Vec3.atLowerCornerOf(obstruction.getDirection().getNormal()).scale(.03));
+                origin = obstruction.getLocation().add(obstruction.getDirection().getUnitVec3().scale(.03));
             Vec3 speed = piece.velocity();
             if (piece.kind() == GrenadeBlastLayout.Kind.DEBRIS || piece.kind() == GrenadeBlastLayout.Kind.BUBBLE) {
                 var options = piece.kind() == GrenadeBlastLayout.Kind.BUBBLE ? ParticleTypes.BUBBLE
-                        : new BlockParticleOption(ParticleTypes.BLOCK, state).setPos(surface.getBlockPos());
+                        : new BlockParticleOption(ParticleTypes.BLOCK, state, surface.getBlockPos());
                 var particle = mc.particleEngine.createParticle(options, origin.x, origin.y, origin.z, speed.x, speed.y, speed.z);
                 if (particle != null) {
                     particle.setParticleSpeed(speed.x, speed.y, speed.z);
@@ -72,7 +75,7 @@ public final class GrenadeBlastParticles {
         BlockHitResult closest = null;
         double distance = Double.POSITIVE_INFINITY;
         for (Direction direction : Direction.values()) {
-            Vec3 end = center.add(Vec3.atLowerCornerOf(direction.getNormal()).scale(.65));
+            Vec3 end = center.add(direction.getUnitVec3().scale(.65));
             var hit = level.clip(new ClipContext(center, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
             double candidate = center.distanceToSqr(hit.getLocation());
             if (hit.getType() != HitResult.Type.MISS && candidate < distance) {
@@ -83,14 +86,14 @@ public final class GrenadeBlastParticles {
         return closest;
     }
 
-    private static final class BurstSprite extends TextureSheetParticle {
+    private static final class BurstSprite extends SingleQuadParticle {
         private final SpriteSet sprites;
         private final GrenadeBlastLayout.Kind kind;
         private final float initialSize;
         private int delay;
 
         BurstSprite(ClientLevel level, Vec3 origin, GrenadeBlastLayout.Piece piece, int surfaceColor, SpriteSet sprites) {
-            super(level, origin.x, origin.y, origin.z);
+            super(level, origin.x, origin.y, origin.z, sprites.get(0, 23));
             this.sprites = sprites;
             kind = piece.kind();
             initialSize = piece.size();
@@ -123,9 +126,9 @@ public final class GrenadeBlastParticles {
             super.tick();
             updateAppearance();
         }
-        @Override public int getLightColor(float partialTick) {
-            return kind == GrenadeBlastLayout.Kind.FLASH ? 0xF000F0 : super.getLightColor(partialTick);
+        @Override public int getLightCoords(float partialTick) {
+            return kind == GrenadeBlastLayout.Kind.FLASH ? 0xF000F0 : super.getLightCoords(partialTick);
         }
-        @Override public ParticleRenderType getRenderType() { return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT; }
+        @Override protected Layer getLayer() { return Layer.TRANSLUCENT; }
     }
 }

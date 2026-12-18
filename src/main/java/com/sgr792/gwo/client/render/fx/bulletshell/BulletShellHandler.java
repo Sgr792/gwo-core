@@ -13,7 +13,7 @@ import com.sgr792.gwo.modular.IGunView;
 import com.google.common.collect.MapMaker;
 import java.util.IdentityHashMap;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 
@@ -70,7 +70,7 @@ public final class BulletShellHandler {
 
     /** Uses the ammunition captured for this exact fire event, including the last round. */
     public static boolean throwShell(ItemStack stack, GunDefinition definition,
-                                     ResourceLocation firedAmmoId, Matrix4f initialPose) {
+                                     Identifier firedAmmoId, Matrix4f initialPose) {
         if (definition == null || initialPose == null) return false;
         if (!shouldThrowBulletShell(stack)) return false;
         GunDefinition.ShellEffectSettings settings = definition.shellEffect();
@@ -88,7 +88,7 @@ public final class BulletShellHandler {
         LINK_CACHE.clear();
     }
 
-    private static BulletShellDisplay display(GunDefinition definition, ResourceLocation ammoId) {
+    private static BulletShellDisplay display(GunDefinition definition, Identifier ammoId) {
         if (definition == null) {
             return BulletShellDisplay.from(null, null);
         }

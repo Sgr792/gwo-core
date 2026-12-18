@@ -4,8 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexBuffer;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.sgr792.gwo.client.GltfModelCache;
 import com.sgr792.gwo.client.model.bone.BoneMeshModel;
 import com.sgr792.gwo.client.model.bone.BoneVertex;
@@ -22,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.nio.IntBuffer;
 import org.lwjgl.BufferUtils;
-import org.lwjgl.PointerBuffer;
 
 /** GPU resources owned exclusively by the direct first-person backend. */
 final class DirectGpuMeshCache {
@@ -101,7 +99,7 @@ final class DirectGpuMeshCache {
 
     static void clearOnRenderThread() {
         if (RenderSystem.isOnRenderThread()) clear();
-        else RenderSystem.recordRenderCall(DirectGpuMeshCache::clear);
+        else net.minecraft.client.Minecraft.getInstance().execute(DirectGpuMeshCache::clear);
     }
 
     private static void ensureLayout() {
@@ -122,10 +120,9 @@ final class DirectGpuMeshCache {
         int vertexCount = model.vertexCount();
         int segmentCount = model.renderableSegments().size();
         if (vertexCount <= 0 || segmentCount <= 0 || segmentCount > MAX_BONES) return null;
-        int vertexSize = DefaultVertexFormat.NEW_ENTITY.getVertexSize();
+        int vertexSize = DefaultVertexFormat.ENTITY.getVertexSize();
         try (ByteBufferBuilder bytes = new ByteBufferBuilder(vertexCount * vertexSize)) {
-            BufferBuilder builder = new BufferBuilder(bytes, VertexFormat.Mode.TRIANGLES,
-                    DefaultVertexFormat.NEW_ENTITY);
+            BufferBuilder builder = BoneMeshUpload.builder(bytes);
             Segment[] segments = new Segment[segmentCount];
             int shaderSlot = 0;
             for (BoneMeshModel.Segment segment : model.renderableSegments()) {
@@ -135,13 +132,7 @@ final class DirectGpuMeshCache {
                         segment.meshName(), segment.vertexStart(), segment.vertexCount());
                 shaderSlot++;
             }
-            VertexBuffer vertexBuffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-            vertexBuffer.bind();
-            try {
-                vertexBuffer.upload(builder.buildOrThrow());
-            } finally {
-                VertexBuffer.unbind();
-            }
+            GpuBuffer vertexBuffer = BoneMeshUpload.upload(RenderSystem.getDevice(), builder, vertexCount);
             return new GpuMesh(vertexBuffer, segments, vertexCount);
         }
     }
@@ -151,10 +142,9 @@ final class DirectGpuMeshCache {
         int vertexCount = model.vertexCount();
         int segmentCount = model.renderableSegments().size();
         if (vertexCount <= 0 || segmentCount <= 0 || segmentCount > MAX_BONES) return null;
-        int vertexSize = DefaultVertexFormat.NEW_ENTITY.getVertexSize();
+        int vertexSize = DefaultVertexFormat.ENTITY.getVertexSize();
         try (ByteBufferBuilder bytes = new ByteBufferBuilder(vertexCount * vertexSize)) {
-            BufferBuilder builder = new BufferBuilder(bytes, VertexFormat.Mode.TRIANGLES,
-                    DefaultVertexFormat.NEW_ENTITY);
+            BufferBuilder builder = BoneMeshUpload.builder(bytes);
             Segment[] segments = new Segment[segmentCount];
             int shaderSlot = 0;
             for (BoneMeshModel.Segment segment : model.renderableSegments()) {
@@ -163,18 +153,12 @@ final class DirectGpuMeshCache {
                         segment.meshName(), segment.vertexStart(), segment.vertexCount());
                 shaderSlot++;
             }
-            VertexBuffer vertexBuffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-            vertexBuffer.bind();
-            try {
-                vertexBuffer.upload(builder.buildOrThrow());
-            } finally {
-                VertexBuffer.unbind();
-            }
+            GpuBuffer vertexBuffer = BoneMeshUpload.upload(RenderSystem.getDevice(), builder, vertexCount);
             return new GpuMesh(vertexBuffer, segments, vertexCount);
         }
     }
 
-    /** Uploads the complete immutable weapon assembly into one shared VAO/VBO/EBO range. */
+    /** Uploads the complete immutable weapon assembly into one shared triangle stream. */
     private static GpuScene uploadScene(CompiledWeaponScene scene) {
         for (var descriptor : scene.models()) {
             if (descriptor.model() != null && (descriptor.model().hasNativePose() || descriptor.model().hasNativeDrawable()))
@@ -189,10 +173,9 @@ final class DirectGpuMeshCache {
             segmentCount += model.renderableSegments().size();
         }
         if (vertexCount <= 0 || segmentCount <= 0 || segmentCount > MAX_BONES) return null;
-        int vertexSize = DefaultVertexFormat.NEW_ENTITY.getVertexSize();
+        int vertexSize = DefaultVertexFormat.ENTITY.getVertexSize();
         try (ByteBufferBuilder bytes = new ByteBufferBuilder(vertexCount * vertexSize)) {
-            BufferBuilder builder = new BufferBuilder(bytes, VertexFormat.Mode.TRIANGLES,
-                    DefaultVertexFormat.NEW_ENTITY);
+            BufferBuilder builder = BoneMeshUpload.builder(bytes);
             SceneSegment[] segments = new SceneSegment[segmentCount];
             int[] modelPaletteBases = new int[scene.models().length];
             int segmentIndex = 0;
@@ -218,17 +201,13 @@ final class DirectGpuMeshCache {
             SceneBatch[] opaque = compileSceneBatches(scene, scene.opaqueBatches(), scene.opaqueDraws(), segments);
             SceneBatch[] transparent = compileSceneBatches(scene, scene.transparentBatches(), scene.transparentDraws(), segments);
             int[][] special = compileSpecialSegments(scene, segments);
-            VertexBuffer vertexBuffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
+            GpuBuffer vertexBuffer = BoneMeshUpload.upload(RenderSystem.getDevice(), builder, vertexCount);
             try {
-                vertexBuffer.bind();
-                vertexBuffer.upload(builder.buildOrThrow());
                 return new GpuScene(vertexBuffer, segments, modelPaletteBases, paletteCursor,
                         opaque, transparent, special, vertexCount);
             } catch (RuntimeException | Error failure) {
                 vertexBuffer.close();
                 throw failure;
-            } finally {
-                VertexBuffer.unbind();
             }
         }
     }
@@ -375,11 +354,10 @@ final class DirectGpuMeshCache {
         private final int[] segmentIndices;
         private final int[] nativeDrawIndices;
         private final IntBuffer counts;
-        private final PointerBuffer offsets;
+        private final IntBuffer offsets;
         private long visibilityGeneration = Long.MIN_VALUE;
         private Object visibilityOwner;
         private int visibleSegments;
-        private VertexFormat.IndexType rangeIndexType;
 
         private SceneBatch(CompiledWeaponScene.DrawPass pass, int materialIndex,
                            int alphaDrawIndex, int[] segmentIndices, int[] nativeDrawIndices) {
@@ -390,7 +368,7 @@ final class DirectGpuMeshCache {
             this.nativeDrawIndices = nativeDrawIndices;
             int capacity = Math.max(1, segmentIndices.length);
             this.counts = BufferUtils.createIntBuffer(capacity);
-            this.offsets = BufferUtils.createPointerBuffer(capacity);
+            this.offsets = BufferUtils.createIntBuffer(capacity);
         }
 
         CompiledWeaponScene.DrawPass pass() { return pass; }
@@ -399,22 +377,20 @@ final class DirectGpuMeshCache {
         int[] segmentIndices() { return segmentIndices; }
         int[] nativeDrawIndices() { return nativeDrawIndices; }
         IntBuffer counts() { return counts; }
-        PointerBuffer offsets() { return offsets; }
+        IntBuffer offsets() { return offsets; }
         Object visibilityOwner() { return visibilityOwner; }
         void visibilityOwner(Object value) { visibilityOwner = value; }
         long visibilityGeneration() { return visibilityGeneration; }
         void visibilityGeneration(long value) { visibilityGeneration = value; }
         int visibleSegments() { return visibleSegments; }
         void visibleSegments(int value) { visibleSegments = value; }
-        VertexFormat.IndexType rangeIndexType() { return rangeIndexType; }
-        void rangeIndexType(VertexFormat.IndexType value) { rangeIndexType = value; }
     }
 
     static final class GpuScene {
         private GpuMesh[] separateMeshes;
         boolean separate() { return separateMeshes != null; }
         GpuMesh modelMesh(int index) { return separateMeshes[index]; }
-        private final VertexBuffer vertexBuffer;
+        private final GpuBuffer vertexBuffer;
         private final SceneSegment[] segments;
         private final int[] modelPaletteBases;
         private final int scenePaletteEntryCount;
@@ -423,7 +399,7 @@ final class DirectGpuMeshCache {
         private final int[][] specialSegmentIndices;
         private final int vertexCount;
 
-        private GpuScene(VertexBuffer vertexBuffer, SceneSegment[] segments,
+        private GpuScene(GpuBuffer vertexBuffer, SceneSegment[] segments,
                          int[] modelPaletteBases, int scenePaletteEntryCount,
                          SceneBatch[] opaqueBatches, SceneBatch[] transparentBatches,
                          int[][] specialSegmentIndices,
@@ -438,7 +414,7 @@ final class DirectGpuMeshCache {
             this.vertexCount = vertexCount;
         }
 
-        VertexBuffer vertexBuffer() {
+        GpuBuffer vertexBuffer() {
             return vertexBuffer;
         }
 
@@ -488,17 +464,17 @@ final class DirectGpuMeshCache {
             try { com.sgr792.gwo.compat.IrisCompat.drawNative(nativeDrawable,segment,null); }
             catch (IOException failure) { throw new UncheckedIOException(failure); }
         }
-        private final VertexBuffer vertexBuffer;
+        private final GpuBuffer vertexBuffer;
         private final Segment[] segments;
         private final int vertexCount;
 
-        private GpuMesh(VertexBuffer vertexBuffer, Segment[] segments, int vertexCount) {
+        private GpuMesh(GpuBuffer vertexBuffer, Segment[] segments, int vertexCount) {
             this.vertexBuffer = vertexBuffer;
             this.segments = segments;
             this.vertexCount = vertexCount;
         }
 
-        VertexBuffer vertexBuffer() {
+        GpuBuffer vertexBuffer() {
             return vertexBuffer;
         }
 

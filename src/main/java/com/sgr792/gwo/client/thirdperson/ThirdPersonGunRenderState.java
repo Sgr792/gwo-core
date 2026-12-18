@@ -11,7 +11,7 @@ import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.item.GunData;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack;
  */
 public record ThirdPersonGunRenderState(ItemStack stack,
                                         GunDefinition definition,
-                                        ResourceLocation contentId,
+                                        Identifier contentId,
                                         String identityId,
                                         ClientModuleTreeCache.Snapshot moduleSnapshot,
                                         String moduleTreeIdentity,
@@ -39,13 +39,13 @@ public record ThirdPersonGunRenderState(ItemStack stack,
 
     public static ThirdPersonGunRenderState of(ItemStack stack, GunDefinition definition, float partialTick,
                                                GltfModelCache.BakedGltfModel model,
-                                               ResourceLocation fallbackTexture) {
+                                               Identifier fallbackTexture) {
         return of(null, stack, definition, partialTick, model, fallbackTexture);
     }
 
     public static ThirdPersonGunRenderState of(UUID ownerId, ItemStack stack, GunDefinition definition,
                                                float partialTick, GltfModelCache.BakedGltfModel model,
-                                               ResourceLocation fallbackTexture) {
+                                               Identifier fallbackTexture) {
         ItemStack safeStack = stack == null ? ItemStack.EMPTY : stack;
         String identity = GunData.identityId(safeStack);
         ClientModuleTreeCache.Snapshot snapshot = ClientModuleTreeCache.get(safeStack);

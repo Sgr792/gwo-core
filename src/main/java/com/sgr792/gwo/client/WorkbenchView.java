@@ -1,12 +1,11 @@
 package com.sgr792.gwo.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.sgr792.gwo.GwoMod;
 import com.sgr792.gwo.client.model.bone.ModelBounds;
 import com.sgr792.gwo.compat.IrisCompat;
 import java.util.List;
 import com.sgr792.gwo.workbench.WorkbenchBlock;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -21,9 +20,9 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.RenderHudEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
-import net.neoforged.neoforge.client.event.RenderHighlightEvent;
+import net.neoforged.neoforge.client.event.ExtractBlockOutlineRenderStateEvent;
 import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 
@@ -67,7 +66,7 @@ public final class WorkbenchView {
         var mc = Minecraft.getInstance();
         if (mc.level != view.level || mc.player == null || !mc.player.isAlive()
                 || mc.getCameraEntity() != mc.player
-                || (mc.screen != view.screen && (mc.screen != null || view.leaving < 0))
+                || (mc.gui.screen() != view.screen && (mc.gui.screen() != null || view.leaving < 0))
                 || (view.leaving >= 0 && Util.getMillis() - view.leaving >= LEAVE_MS)) {
             current = null;
             return null;
@@ -87,8 +86,8 @@ public final class WorkbenchView {
 
     private float weight(long now) {
         if (started < 0) return 0;
-        float t = leaving < 0 ? Mth.clamp((now-started)/(float)ENTER_MS,0,1)
-                : Mth.clamp(1-(now-leaving)/(float)LEAVE_MS,0,1);
+        float t = leaving < 0 ? Math.clamp((now-started)/(float)ENTER_MS,0,1)
+                : Math.clamp(1-(now-leaving)/(float)LEAVE_MS,0,1);
         return t*t*(3-2*t) * (leaving < 0 ? 1 : leaveWeight);
     }
 
@@ -110,7 +109,8 @@ public final class WorkbenchView {
     }
 
     void recordOutput(Matrix4f placement, List<ModelBounds> parts) {
-        clipToItem.set(RenderSystem.getProjectionMatrix()).mul(RenderSystem.getModelViewMatrix()).mul(placement).invert();
+        var camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+        clipToItem.set(camera.projectionMatrix).mul(camera.viewRotationMatrix).mul(placement).invert();
         if (clipToItem.isFinite()) pickupParts = parts;
     }
 
@@ -127,8 +127,8 @@ public final class WorkbenchView {
         return false;
     }
 
-    void zoom(double amount) { zoom = Mth.clamp(zoom * (float)Math.pow(1.10, amount), .78f, 1.35f); }
-    void drag(double dx, double dy) { angle = (angle + (float)dx*.5f) % 360; tilt = Mth.clamp(tilt+(float)dy*.15f, -12, 12); }
+    void zoom(double amount) { zoom = Math.clamp(zoom * (float)Math.pow(1.10, amount), .78f, 1.35f); }
+    void drag(double dx, double dy) { angle = (angle + (float)dx*.5f) % 360; tilt = Math.clamp(tilt+(float)dy*.15f, -12, 12); }
     void reset() { angle=0; tilt=0; zoom=1; }
     float objectAngle() { return angle; }
     net.minecraft.world.item.ItemStack selection() { return screen.selectedStack(); }
@@ -159,24 +159,25 @@ public final class WorkbenchView {
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void hideHud(RenderGuiEvent.Pre event) {
+    public static void hideHud(RenderHudEvent.Pre event) {
         if (active() != null) event.setCanceled(true);
     }
 
     @SubscribeEvent
-    public static void hideOutline(RenderHighlightEvent.Block event) {
+    public static void hideOutline(ExtractBlockOutlineRenderStateEvent event) {
         if (active() != null) event.setCanceled(true);
     }
 
     @SubscribeEvent
-    public static void hideObserver(RenderPlayerEvent.Pre event) {
-        if (event.getEntity() == Minecraft.getInstance().player && active() != null) event.setCanceled(true);
+    public static void hideObserver(RenderPlayerEvent.Pre<?> event) {
+        if (active() != null && Minecraft.getInstance().player != null
+                && event.getRenderState().id == Minecraft.getInstance().player.getId()) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void frameTable(ViewportEvent.ComputeFov event) {
-        if (!event.usedConfiguredFov()) return;
+        if (event.getCamera() instanceof com.sgr792.gwo.client.camera.CameraProjection camera && camera.gwo$isHudProjection()) return;
         var view = active();
-        if (view != null) event.setFOV(Mth.lerp(view.weight(Util.getMillis()), event.getFOV(), 70.0));
+        if (view != null) event.setFOV(Mth.lerp(view.weight(Util.getMillis()), event.getFOV(), 70.0F));
     }
 }

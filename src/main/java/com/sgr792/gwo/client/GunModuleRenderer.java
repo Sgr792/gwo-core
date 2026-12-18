@@ -22,7 +22,7 @@ import com.sgr792.gwo.compat.IrisCompat;
 import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.modular.ModuleTree;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import java.util.Set;
 import org.joml.Matrix4f;
 
@@ -32,7 +32,7 @@ final class GunModuleRenderer {
 
     static void renderModuleOpaqueAtGraphPose(ModuleRenderInstance instance,
                                                       GltfModelCache.BakedGltfModel moduleModel,
-                                                      ResourceLocation texture,
+                                                      Identifier texture,
                                                       GltfRenderMaterial material,
                                                       ModuleVisualState visualState,
                                                       GunRenderContext renderContext,
@@ -123,7 +123,7 @@ final class GunModuleRenderer {
     static boolean renderModuleBoneSegmentsFallback(ModuleTree.Unit unit,
                                                              GunDefinition.ModuleDefinition module,
                                                              GltfModelCache.BakedGltfModel model,
-                                                             ResourceLocation texture,
+                                                             Identifier texture,
                                                              ModuleVisualState visualState,
                                                              GunRenderContext renderContext,
                                                              ModuleBonePose moduleBonePose, boolean modifyScreenRender) {

@@ -4,14 +4,17 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Util;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.texture.TextureProvider2d;
+import net.minecraft.client.renderer.texture.TextureContents;
+import net.minecraft.client.renderer.texture.MipmapStrategy;
+import net.minecraft.client.resources.metadata.texture.TextureMetadataSection;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 
 import java.awt.Color;
 import java.awt.Font;
@@ -37,11 +40,11 @@ final class WorkbenchTypography implements AutoCloseable {
 
     private record Key(Face face, String text) {}
     private record Word(int color, int u, int v, int width, int height, int dx, int dy, int advance) {}
-    private static final ResourceLocation LETTERING = ResourceLocation.parse("gwo:textures/gui/workbench/lettering.png");
+    private static final Identifier LETTERING = Identifier.parse("gwo:textures/gui/workbench/lettering.png");
     private record Prepared(Map<Key, Word> words, Map<Face, Font> faces, Font fallback) {}
     private static Prepared prepared;
     private Prepared active;
-    private record Line(int width, ResourceLocation image, int dx, int dy, int w, int h) {}
+    private record Line(int width, Identifier image, int dx, int dy, int w, int h) {}
     private final Map<Key, Line> lines = new LinkedHashMap<>(64, 0.75f, true);
     private final int rasterScale;
     private static final FontRenderContext FONT_CONTEXT = new FontRenderContext(null, true, true);
@@ -49,11 +52,11 @@ final class WorkbenchTypography implements AutoCloseable {
 
     WorkbenchTypography(double physicalScale) {
         rasterScale = Math.clamp((int)Math.ceil(physicalScale - 0.01), 1, 3);
-        Minecraft.getInstance().getTextureManager().preload(LETTERING, Util.backgroundExecutor());
+        Minecraft.getInstance().getTextureManager().getTexture(LETTERING);
     }
 
-    static void registerResources(RegisterClientReloadListenersEvent event) {
-        event.registerReloadListener(new SimplePreparableReloadListener<Prepared>() {
+    static void registerResources(AddClientReloadListenersEvent event) {
+        event.addListener(net.minecraft.resources.Identifier.fromNamespaceAndPath("gwo", "workbench_fonts"), new SimplePreparableReloadListener<Prepared>() {
             @Override protected Prepared prepare(ResourceManager resources, ProfilerFiller profiler) {
                 return load(resources);
             }
@@ -67,7 +70,7 @@ final class WorkbenchTypography implements AutoCloseable {
     private static Prepared load(ResourceManager resources) {
         Map<Key, Word> words = new HashMap<>();
         Map<Face, Font> faces = new EnumMap<>(Face.class);
-        var metrics = ResourceLocation.parse("gwo:textures/gui/workbench/lettering.json");
+        var metrics = Identifier.parse("gwo:textures/gui/workbench/lettering.json");
         if (resources.getResource(LETTERING).isPresent()) {
             try (var reader = resources.openAsReader(metrics)) {
                 for (var element : JsonParser.parseReader(reader).getAsJsonArray()) {
@@ -115,7 +118,7 @@ final class WorkbenchTypography implements AutoCloseable {
     }
 
     private static Font bundled(ResourceManager resources, String face) {
-        var id = ResourceLocation.parse("gwo:font/workbench/" + face + ".ttf");
+        var id = Identifier.parse("gwo:font/workbench/" + face + ".ttf");
         try (var stream = resources.open(id)) {
             return Font.createFont(Font.TRUETYPE_FONT, stream);
         } catch (java.io.IOException | java.awt.FontFormatException e) {
@@ -129,12 +132,10 @@ final class WorkbenchTypography implements AutoCloseable {
         return authored == null ? line(face, value).width : authored.advance;
     }
 
-    boolean drawAuthored(GuiGraphics g, Face face, String value, int x, int y, int color) {
+    boolean drawAuthored(GuiGraphicsExtractor g, Face face, String value, int x, int y, int color) {
         Word word = fonts().words.get(new Key(face, value));
         if (word == null || word.color != (color & 0xffffff)) return false;
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        g.blit(LETTERING, x + word.dx, y + word.dy, word.u, word.v, word.width, word.height, 256, 128);
+        g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, LETTERING, x + word.dx, y + word.dy, word.u, word.v, word.width, word.height, 256, 128);
         return true;
     }
 
@@ -181,37 +182,36 @@ final class WorkbenchTypography implements AutoCloseable {
         } finally {
             graphics.dispose();
         }
-        var pixels = new NativeImage(bitmap.getWidth(), bitmap.getHeight(), false);
-        for (int y = 0; y < bitmap.getHeight(); y++) for (int x = 0; x < bitmap.getWidth(); x++) {
-            pixels.setPixelRGBA(x, y, bitmap.getRGB(x, y) | 0x00ffffff);
-        }
         var manager = Minecraft.getInstance().getTextureManager();
-        ResourceLocation id;
+        Identifier id;
         if (lines.size() >= 192) {
             var it = lines.entrySet().iterator();
             id = it.next().getValue().image;
             it.remove();
             manager.release(id);
         } else {
-            id = ResourceLocation.parse("gwo:dynamic/workbench/type_" + nextId++);
+            id = Identifier.parse("gwo:dynamic/workbench/type_" + nextId++);
         }
-        var texture = new DynamicTexture(pixels);
-        manager.register(id, texture);
-        texture.setFilter(true, false);
+        // TextureManager closes each upload image and releases the previous GPU handle on reload.
+        manager.registerProvider(id, new TextureProvider2d() {
+            @Override public TextureContents prepareState(ResourceManager resources, Identifier location) {
+                var pixels = new NativeImage(bitmap.getWidth(), bitmap.getHeight(), false);
+                for (int y = 0; y < bitmap.getHeight(); y++) for (int x = 0; x < bitmap.getWidth(); x++) {
+                    pixels.setPixel(x, y, bitmap.getRGB(x, y) | 0x00ffffff);
+                }
+                return new TextureContents(pixels, new TextureMetadataSection(true, false, MipmapStrategy.AUTO, 0));
+            }
+        });
         var made = new Line(Math.round(layout.getAdvance()), id, dx, dy, w, h);
         lines.put(key, made);
         return made;
     }
 
     /** x is the left edge of the line box; y is its alphabetic baseline. */
-    void draw(GuiGraphics g, Face face, String value, int x, int y, int color) {
+    void draw(GuiGraphicsExtractor g, Face face, String value, int x, int y, int color) {
         if (value.isEmpty() || drawAuthored(g, face, value, x, y, color)) return;
         Line line = line(face, value);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        g.setColor((color >> 16 & 255)/255f, (color >> 8 & 255)/255f, (color & 255)/255f, 1f);
-        g.blit(line.image, x + line.dx, y + line.dy, line.w, line.h, 0, 0, line.w*rasterScale, line.h*rasterScale, line.w*rasterScale, line.h*rasterScale);
-        g.setColor(1, 1, 1, 1);
+        g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, line.image, x + line.dx, y + line.dy, 0, 0, line.w, line.h, line.w*rasterScale, line.h*rasterScale, line.w*rasterScale, line.h*rasterScale, color | 0xff000000);
     }
 
     @Override public void close() {

@@ -1,10 +1,9 @@
 package com.sgr792.gwo.client.hud;
 
 import com.sgr792.gwo.network.ModPayloads;
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import java.util.Locale;
@@ -34,13 +33,13 @@ public final class TargetReadingHud {
         }
         STATE.accept(shot, target, damage, healthLost, distance, Util.getMillis());
     }
-    public static void render(GuiGraphics graphics) {
+    public static void render(GuiGraphicsExtractor graphics) {
         var mc=Minecraft.getInstance();
         if (mc.level == null || level.get() != mc.level || mc.player == null) {
             STATE.clear();
             return;
         }
-        if(mc.options.hideGui || mc.screen!=null)return;
+        if(mc.gui.hud.isHidden() || mc.gui.screen()!=null)return;
         int alpha=(int)(255*STATE.opacity(Util.getMillis()));
         if(alpha<5)return;
         String initial = String.format(Locale.ROOT, "%.1f", STATE.damage());
@@ -55,23 +54,21 @@ public final class TargetReadingHud {
         float x=(graphics.guiWidth()-width*scale)*.5F;
         // Keep the vanilla hotbar clearance in GUI units; scale the text and its extra gap together.
         float y=Math.max(4,graphics.guiHeight()-48-32*scale);
-        graphics.pose().pushPose();
-        graphics.pose().translate(x,y,0);
-        graphics.pose().scale(scale,scale,1);
-        RenderSystem.enableBlend();
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(x,y);
+        graphics.pose().scale(scale,scale);
         try {
             drawOutlined(graphics,damage,0,0,(alpha<<24)|0xFFBE63,alpha);
             drawOutlined(graphics,divider,first,0,(alpha<<24)|0xC7CDD1,alpha);
             drawOutlined(graphics,distance,first+gap,0,(alpha<<24)|0xC7CDD1,alpha);
         } finally {
-            graphics.pose().popPose();
-            RenderSystem.disableBlend();
+            graphics.pose().popMatrix();
         }
     }
-    private static void drawOutlined(GuiGraphics graphics,Component text,int x,int y,int color,int alpha) {
+    private static void drawOutlined(GuiGraphicsExtractor graphics,Component text,int x,int y,int color,int alpha) {
         var font=Minecraft.getInstance().font;int outline=alpha<<24;
-        graphics.drawString(font,text,x-1,y,outline,false);graphics.drawString(font,text,x+1,y,outline,false);
-        graphics.drawString(font,text,x,y-1,outline,false);graphics.drawString(font,text,x,y+1,outline,false);
-        graphics.drawString(font,text,x,y,color,false);
+        graphics.text(font,text,x-1,y,outline,false);graphics.text(font,text,x+1,y,outline,false);
+        graphics.text(font,text,x,y-1,outline,false);graphics.text(font,text,x,y+1,outline,false);
+        graphics.text(font,text,x,y,color,false);
     }
 }

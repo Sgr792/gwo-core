@@ -5,12 +5,12 @@ import java.io.*;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.*;
 import net.minecraft.server.packs.resources.IoSupplier;
 
 /** Presents decrypted bytes to the same resource loaders used by ordinary packs. */
-final class PortablePackResources extends AbstractPackResources {
+final class PortablePackResources extends AbstractPackMetadataResources implements net.minecraft.server.packs.PackResources {
     private final PortableArchiveCache.View archive;
     private final PortableArchiveCache cache;
     private final Path file;
@@ -46,7 +46,7 @@ final class PortablePackResources extends AbstractPackResources {
         if (!archive.contains(path)) return null;
         return () -> read(path);
     }
-    @Override public IoSupplier<InputStream> getResource(PackType type, ResourceLocation id) {
+    @Override public IoSupplier<InputStream> getResource(PackType type, Identifier id) {
         String path = type.getDirectory() + "/" + id.getNamespace() + "/" + id.getPath();
         if (!archive.contains(path)) return null;
         return () -> read(path);
@@ -57,7 +57,7 @@ final class PortablePackResources extends AbstractPackResources {
             if (!path.startsWith(start)) continue;
             String relative = path.substring(start.length());
             if (!relative.startsWith(prefix)) continue;
-            ResourceLocation id = ResourceLocation.tryBuild(namespace, relative);
+            Identifier id = Identifier.tryBuild(namespace, relative);
             if (id != null) output.accept(id, () -> read(path));
         }
     }

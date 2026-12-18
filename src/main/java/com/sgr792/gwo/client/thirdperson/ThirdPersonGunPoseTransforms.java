@@ -21,7 +21,7 @@ public final class ThirdPersonGunPoseTransforms {
                 targetTranslation[0],
                 targetTranslation[1],
                 targetTranslation[2]);
-        poseStack.mulPose(new Quaternionf().rotationXYZ(
+        poseStack.rotate(new Quaternionf().rotationXYZ(
                 radians(targetRotation[0]),
                 radians(targetRotation[1]),
                 radians(targetRotation[2])));

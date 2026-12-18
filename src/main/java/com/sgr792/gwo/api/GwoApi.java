@@ -8,7 +8,7 @@ import com.sgr792.gwo.modular.ModuleTree;
 import com.sgr792.gwo.modular.GunAmmoResolver;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
@@ -21,20 +21,20 @@ public final class GwoApi {
     public enum WeaponKind { FIREARM, MELEE }
     public enum FiringMode { SEMI, BURST, AUTO, CHARGE }
 
-    public record WeaponInfo(ResourceLocation id, String name, WeaponKind kind,
+    public record WeaponInfo(Identifier id, String name, WeaponKind kind,
                              int magazineSize, float baseDamage, double range,
                              int projectilesPerShot, int shotCooldownMs, List<FiringMode> fireModes) {
         public WeaponInfo { fireModes = List.copyOf(fireModes); }
     }
-    public record AmmoInfo(ResourceLocation id, String name, ResourceLocation family,
+    public record AmmoInfo(Identifier id, String name, Identifier family,
                            int maxStackSize, int roundsPerItem, float damageMultiplier,
                            float velocityMultiplier, float armorPenetration) {}
     /** Module IDs are local to sourceWeaponId; id is the shared inventory attachment ID. */
-    public record AttachmentInfo(String id, ResourceLocation sourceWeaponId, String moduleId,
+    public record AttachmentInfo(String id, Identifier sourceWeaponId, String moduleId,
                                  String name, String slot, String type, boolean defaultInstalled) {}
     public record InstalledModule(String nodeId, String moduleId, String parentNodeId, String slot) {}
-    public record WeaponState(ResourceLocation id, String instanceId, WeaponKind kind,
-                              int ammo, int capacity, FiringMode fireMode, ResourceLocation loadedAmmo,
+    public record WeaponState(Identifier id, String instanceId, WeaponKind kind,
+                              int ammo, int capacity, FiringMode fireMode, Identifier loadedAmmo,
                               boolean chamberLoaded, boolean cycleRequired, List<InstalledModule> modules) {
         public WeaponState { modules = List.copyOf(modules); }
     }
@@ -44,10 +44,10 @@ public final class GwoApi {
                              int maxLifeTicks, double maxDistance, float armorPenetration,
                              float headshotMultiplier, int maxEntityHits) {}
 
-    public static List<ResourceLocation> weapons() {
+    public static List<Identifier> weapons() {
         return WeaponContentRegistry.ids().stream().sorted().toList();
     }
-    public static List<ResourceLocation> ammunition() {
+    public static List<Identifier> ammunition() {
         return AmmoContentRegistry.definitions().keySet().stream().sorted().toList();
     }
     /** Includes hidden/default modules; candidates still need normal installation validation. */
@@ -58,7 +58,7 @@ public final class GwoApi {
         }
         return List.copyOf(unique.values());
     }
-    public static Optional<WeaponInfo> weapon(ResourceLocation id) {
+    public static Optional<WeaponInfo> weapon(Identifier id) {
         if (id == null) return Optional.empty();
         var d = WeaponContentRegistry.get(id);
         return d == null ? Optional.empty() : Optional.of(new WeaponInfo(id, d.displayName().getString(),
@@ -66,14 +66,14 @@ public final class GwoApi {
                 d.isMeleeWeapon() ? d.melee().range() : d.range(), d.projectilesPerShot(),
                 d.shotCooldownMs(), d.fireModes().stream().map(m -> FiringMode.valueOf(m.name())).toList()));
     }
-    public static Optional<AmmoInfo> ammo(ResourceLocation id) {
+    public static Optional<AmmoInfo> ammo(Identifier id) {
         if (id == null) return Optional.empty();
         var d = AmmoContentRegistry.get(id);
         return d == null ? Optional.empty() : Optional.of(new AmmoInfo(id, d.displayName().getString(),
                 d.family(), d.maxStackSize(), d.roundsPerItem(), d.damageMultiplier(),
                 d.velocityMultiplier(), d.armorPenetration()));
     }
-    public static List<AttachmentInfo> attachments(ResourceLocation weaponId) {
+    public static List<AttachmentInfo> attachments(Identifier weaponId) {
         var d = weaponId == null ? null : WeaponContentRegistry.get(weaponId);
         if (d == null || d.moduleTree() == null) return List.of();
         return d.moduleTree().modules().values().stream().filter(m -> !m.embedded())
@@ -82,7 +82,7 @@ public final class GwoApi {
                         weaponId, m.id(), m.displayName(), m.slot(), m.type(), m.defaultInstalled())).toList();
     }
     /** Validates both the item type and the loaded definition; NBT alone never identifies a weapon. */
-    public static Optional<ResourceLocation> weaponId(ItemStack stack) {
+    public static Optional<Identifier> weaponId(ItemStack stack) {
         if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ContentWeaponItem)) return Optional.empty();
         var id = GunData.contentId(stack);
         var d = id == null ? null : WeaponContentRegistry.get(id);
@@ -91,7 +91,7 @@ public final class GwoApi {
         }
         return Optional.of(id);
     }
-    public static Optional<ResourceLocation> ammoId(ItemStack stack) {
+    public static Optional<Identifier> ammoId(ItemStack stack) {
         if (stack == null || stack.isEmpty() || !stack.is(GwoMod.AMMO.get())) return Optional.empty();
         var id = GunData.contentId(stack);
         return ammo(id).map(AmmoInfo::id);
@@ -114,7 +114,7 @@ public final class GwoApi {
         });
     }
     /** Includes installed caliber-conversion modules. Unknown/non-firearm stacks return an empty list. */
-    public static List<ResourceLocation> compatibleAmmo(ItemStack stack) {
+    public static List<Identifier> compatibleAmmo(ItemStack stack) {
         return weaponId(stack).filter(id -> WeaponContentRegistry.firearm(id) != null)
                 .map(id -> GunAmmoResolver.compatibleAmmo(stack.copy(), WeaponContentRegistry.get(id)))
                 .orElseGet(List::of);
@@ -131,7 +131,7 @@ public final class GwoApi {
         });
     }
     /** New, empty weapon with default modules and a unique identity. Unknown ID returns EMPTY. */
-    public static ItemStack createWeapon(ResourceLocation id) {
+    public static ItemStack createWeapon(Identifier id) {
         var d = id == null ? null : WeaponContentRegistry.get(id);
         if (d == null) return ItemStack.EMPTY;
         ItemStack stack = GwoMod.weaponStack(id);
@@ -139,7 +139,7 @@ public final class GwoApi {
         return stack;
     }
     /** Creates ammunition items, not rounds. Rejects counts exceeding the content's stack limit. */
-    public static ItemStack createAmmo(ResourceLocation id, int count) {
+    public static ItemStack createAmmo(Identifier id, int count) {
         if (count < 1) throw new IllegalArgumentException("count must be positive");
         var d = id == null ? null : AmmoContentRegistry.get(id);
         if (d == null) return ItemStack.EMPTY;
@@ -150,7 +150,7 @@ public final class GwoApi {
         return stack;
     }
     /** Creates one attachment using an explicit gun/module pair, including hidden definitions. */
-    public static ItemStack createAttachment(ResourceLocation weaponId, String moduleId) {
+    public static ItemStack createAttachment(Identifier weaponId, String moduleId) {
         var d = weaponId == null ? null : WeaponContentRegistry.get(weaponId);
         var m = d == null || d.moduleTree() == null || moduleId == null ? null : d.moduleTree().modules().get(moduleId);
         if (m == null || m.embedded()) return ItemStack.EMPTY;
@@ -168,13 +168,13 @@ public final class GwoApi {
     }
     /** Gives a copy and drops overflow. Create a fresh weapon for each grant to preserve unique identities. */
     public static void give(ServerPlayer player, ItemStack stack) {
-        if (player == null || player.getServer() == null || !player.getServer().isSameThread()) {
+        if (player == null || player.level().getServer() == null || !player.level().getServer().isSameThread()) {
             throw new IllegalStateException("give requires a player on the server thread");
         }
         if (stack == null || stack.isEmpty()) return;
         ItemStack remaining = stack.copy();
         player.getInventory().add(remaining);
-        if (!remaining.isEmpty()) player.drop(remaining, false);
+        if (!remaining.isEmpty()) player.drop(remaining, false, net.minecraft.util.Prediction.SERVER_ONLY);
         player.getInventory().setChanged();
         player.inventoryMenu.broadcastChanges();
     }

@@ -1,9 +1,9 @@
 package com.sgr792.gwo.entity.projectile;
 
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Compact material classes shared by the server impact packet and decal atlas. */
 public enum BulletImpactMaterial {
@@ -45,39 +45,39 @@ public enum BulletImpactMaterial {
 
     public static BulletImpactMaterial classify(BlockState state) {
         if (state == null || state.isAir()) return GENERIC;
-        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        Identifier id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
         if (id.getNamespace().equals("minecraft")) {
             BulletImpactMaterial specific = classifyVanillaPath(id.getPath());
             if (specific != null) return specific;
         }
-        SoundType sound = state.getSoundType();
-        if (sound == SoundType.WOOL) return WOOL;
-        if (sound == SoundType.SAND) return SAND;
-        if (sound == SoundType.DEEPSLATE) return DEEPSLATE;
-        if (sound == SoundType.WOOD || sound == SoundType.NETHER_WOOD
-                || sound == SoundType.BAMBOO_WOOD || sound == SoundType.CHERRY_WOOD
-                || sound == SoundType.LADDER || sound == SoundType.BAMBOO) {
+        var sound = state.getSounds().orElse(null);
+        if (sound == BlockSoundSets.WOOL) return WOOL;
+        if (sound == BlockSoundSets.SAND) return SAND;
+        if (sound == BlockSoundSets.DEEPSLATE) return DEEPSLATE;
+        if (sound == BlockSoundSets.WOOD || sound == BlockSoundSets.NETHER_WOOD
+                || sound == BlockSoundSets.BAMBOO_WOOD || sound == BlockSoundSets.CHERRY_WOOD
+                || sound == BlockSoundSets.LADDER || sound == BlockSoundSets.BAMBOO) {
             return WOOD;
         }
-        if (sound == SoundType.METAL || sound == SoundType.NETHERITE_BLOCK
-                || sound == SoundType.ANVIL || sound == SoundType.COPPER
-                || sound == SoundType.CHAIN || sound == SoundType.LANTERN) {
+        if (sound == BlockSoundSets.METAL || sound == BlockSoundSets.NETHERITE_BLOCK
+                || sound == BlockSoundSets.ANVIL || sound == BlockSoundSets.COPPER
+                || sound == BlockSoundSets.CHAIN || sound == BlockSoundSets.LANTERN) {
             return METAL;
         }
-        if (sound == SoundType.GLASS || sound == SoundType.AMETHYST
-                || sound == SoundType.AMETHYST_CLUSTER) {
+        if (sound == BlockSoundSets.GLASS || sound == BlockSoundSets.AMETHYST_BLOCK
+                || sound == BlockSoundSets.AMETHYST_CLUSTER) {
             return GLASS;
         }
-        if (sound == SoundType.GRAVEL || sound == SoundType.GRASS
-                || sound == SoundType.SAND || sound == SoundType.SOUL_SAND
-                || sound == SoundType.SOUL_SOIL || sound == SoundType.ROOTED_DIRT
-                || sound == SoundType.MUD) {
+        if (sound == BlockSoundSets.GRAVEL || sound == BlockSoundSets.GRASS
+                || sound == BlockSoundSets.SAND || sound == BlockSoundSets.SOUL_SAND
+                || sound == BlockSoundSets.SOUL_SOIL || sound == BlockSoundSets.ROOTED_DIRT
+                || sound == BlockSoundSets.MUD) {
             return DIRT;
         }
-        if (sound == SoundType.STONE || sound == SoundType.DEEPSLATE
-                || sound == SoundType.TUFF || sound == SoundType.CALCITE
-                || sound == SoundType.BASALT || sound == SoundType.NETHERRACK
-                || sound == SoundType.NETHER_BRICKS) {
+        if (sound == BlockSoundSets.STONE || sound == BlockSoundSets.DEEPSLATE
+                || sound == BlockSoundSets.TUFF || sound == BlockSoundSets.CALCITE
+                || sound == BlockSoundSets.BASALT || sound == BlockSoundSets.NETHERRACK
+                || sound == BlockSoundSets.NETHER_BRICKS) {
             return STONE;
         }
         return GENERIC;

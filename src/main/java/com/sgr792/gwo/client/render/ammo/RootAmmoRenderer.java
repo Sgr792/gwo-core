@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.slf4j.Logger;
 
@@ -72,7 +72,7 @@ public final class RootAmmoRenderer {
                 || context.definition().ammoSlotStates().isEmpty()
                 || context.model() == null || context.renderObject() == null) return null;
         VisualAmmoState visualAmmo = suppliedAmmo == null ? VisualAmmoState.resolve(context.stack()) : suppliedAmmo;
-        ResourceLocation ammoId = visualAmmo.loadedAmmoId() == null
+        Identifier ammoId = visualAmmo.loadedAmmoId() == null
                 ? visualAmmo.selectedAmmoId() : visualAmmo.loadedAmmoId();
         AmmoDefinition ammo = AmmoContentRegistry.get(ammoId);
         AmmoDefinition.ModelSettings cartridge = ammo == null || ammo.models() == null

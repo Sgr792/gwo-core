@@ -1,11 +1,13 @@
 package com.sgr792.gwo.client.render.gpu;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.sgr792.gwo.client.GltfModelCache;
 import com.sgr792.gwo.client.arm.SkinnedPlayerArmRenderer;
 import com.sgr792.gwo.client.animation.AnimationPose;
 import com.sgr792.gwo.client.render.context.GunRenderContext;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 /** Selects and submits the receiver/root model through the CPU compatibility path. */
 public final class RootGunCpuRenderer {
@@ -29,7 +31,7 @@ public final class RootGunCpuRenderer {
             GltfModelCache.Skin skin = support.skin(model, nodeMesh);
             if (skin != null) {
                 support.renderSkinned(context, nodeMesh, skin,
-                        RenderType.entityCutoutNoCull(context.texture()));
+                        RenderTypes.entityCutout(context.texture()));
                 continue;
             }
             if (animation == null || !support.hasAnimatedPath(model, animation, nodeMesh)) {

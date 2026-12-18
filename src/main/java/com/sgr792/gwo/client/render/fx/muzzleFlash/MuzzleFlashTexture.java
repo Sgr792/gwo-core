@@ -3,10 +3,10 @@ package com.sgr792.gwo.client.render.fx.muzzleFlash;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.sgr792.gwo.client.render.GwoRenderTypes;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
@@ -16,7 +16,7 @@ public final class MuzzleFlashTexture {
     private final int count;
     private final RenderType renderType;
 
-    public MuzzleFlashTexture(ResourceLocation texture, int count) {
+    public MuzzleFlashTexture(Identifier texture, int count) {
         this.count = count;
         this.renderType = GwoRenderTypes.getMuzzleFlash(texture);
     }
@@ -25,11 +25,11 @@ public final class MuzzleFlashTexture {
         return count;
     }
 
-    public void render(int index, PoseStack.Pose pose, MultiBufferSource buffer, boolean firstPerson) {
+    public void render(int index, PoseStack.Pose pose, GwoGeometryBatch buffer, boolean firstPerson) {
         render(index, pose, buffer, firstPerson, BASE_ALPHA);
     }
 
-    public void render(int index, PoseStack.Pose pose, MultiBufferSource buffer, boolean firstPerson, float alpha) {
+    public void render(int index, PoseStack.Pose pose, GwoGeometryBatch buffer, boolean firstPerson, float alpha) {
         if (index < 0 || index >= count) return;
         VertexConsumer consumer = buffer.getBuffer(renderType);
         if (!firstPerson) {

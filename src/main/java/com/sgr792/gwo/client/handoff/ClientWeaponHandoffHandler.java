@@ -24,7 +24,7 @@ import java.util.Objects;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** Coordinates render-frame observation with tick-time hotbar handoff commits. */
@@ -45,12 +45,12 @@ public final class ClientWeaponHandoffHandler {
             ItemStack actualMainHand = minecraft.player.getMainHandItem();
             for (GunDrawHolsterHandler.AnimationEvent event
                     : GunDrawHolsterHandler.INSTANCE.observeBeforeRender(
-                    actualMainHand, minecraft.player.getInventory().selected,
+                    actualMainHand, minecraft.player.getInventory().getSelectedSlot(),
                     ClientWeaponHandoffHandler::observedHolsterDuration)) {
                 animationSink.test(event);
             }
         }
-        GunDrawHolsterHandler.INSTANCE.onRenderTick(minecraft.gameRenderer.itemInHandRenderer,
+        GunDrawHolsterHandler.INSTANCE.onRenderTick(minecraft.player == null ? null : minecraft.player.firstPersonHandsAndItems(),
                 minecraft.player == null ? ItemStack.EMPTY : minecraft.player.getMainHandItem());
     }
 
@@ -74,7 +74,7 @@ public final class ClientWeaponHandoffHandler {
                                           GunDefinition definition,
                                           Predicate<GunDrawHolsterHandler.AnimationEvent> animationSink) {
         if (!GunDrawHolsterHandler.INSTANCE.hasPendingDraw()
-                || minecraft.screen != null
+                || minecraft.gui.screen() != null
                 || !minecraft.options.getCameraType().isFirstPerson()
                 || !isGwoGun(gun)
                 || !GwoRenderWarmup.allowFirstPersonRender(gun)) {
@@ -84,7 +84,7 @@ public final class ClientWeaponHandoffHandler {
         // Starting the draw here would advance the animation before the player sees it.
         // Keep the draw clock stopped until the hand renderer can submit a GWO stack.
         // Without the accessor, the actual RenderHandEvent remains the safe fallback.
-        ItemStack rendered = minecraft.gameRenderer.itemInHandRenderer
+        ItemStack rendered = minecraft.player != null && minecraft.player.firstPersonHandsAndItems()
                 instanceof DualHandItemAccessor accessor
                 ? accessor.gwo$getMainHandItem() : ItemStack.EMPTY;
         if (!DrawRenderReadinessPolicy.canPublishBeforeRender(isGwoGun(rendered),
@@ -98,7 +98,7 @@ public final class ClientWeaponHandoffHandler {
                                    Predicate<GunDrawHolsterHandler.AnimationEvent> animationSink) {
         if (!GunDrawHolsterHandler.INSTANCE.hasPendingDraw()) return;
         Minecraft minecraft = Minecraft.getInstance();
-        if (!DrawRenderReadinessPolicy.canPublish(minecraft.screen != null,
+        if (!DrawRenderReadinessPolicy.canPublish(minecraft.gui.screen() != null,
                 minecraft.options.getCameraType().isFirstPerson())) return;
         GunDrawHolsterHandler.AnimationEvent pendingDraw =
                 GunDrawHolsterHandler.INSTANCE.onFirstPersonRender(gun, drawPlan(gun, definition));
@@ -123,7 +123,7 @@ public final class ClientWeaponHandoffHandler {
     public HandoffState tick(LocalPlayer player,
                              Predicate<GunDrawHolsterHandler.AnimationEvent> animationSink) {
         ItemStack gun = player.getMainHandItem();
-        ResourceLocation heldGun = contentId(gun);
+        Identifier heldGun = contentId(gun);
         GunDefinition definition = heldGun == null ? null : WeaponContentRegistry.get(heldGun);
 
         GunDrawHolsterHandler.AnimationEvent deferredHolster = DeferredHotbarHandoff.beginIfNeeded(
@@ -133,7 +133,7 @@ public final class ClientWeaponHandoffHandler {
                 if (!RuntimeGunClient.INSTANCE.tasks().cancelHolsterWithRecovery(
                         GunData.identityId(deferredHolster.stack()), definition, .12F)) {
                     GunDrawHolsterHandler.INSTANCE.retryCanceledHolsterDraw(
-                            player.getMainHandItem(), player.getInventory().selected);
+                            player.getMainHandItem(), player.getInventory().getSelectedSlot());
                 } else {
                     RuntimeBoneVisibility.clear();
                     // The weapon never left the hand. Release any suspended mechanical cycle;
@@ -152,7 +152,7 @@ public final class ClientWeaponHandoffHandler {
         GunDefinition selectedDefinition = definition;
         boolean holsterTaskActive = RuntimeGunClient.INSTANCE.tasks().hasActiveTask("drop");
         for (GunDrawHolsterHandler.AnimationEvent event : GunDrawHolsterHandler.INSTANCE.tick(
-                gun, player.getInventory().selected, () -> drawPlan(selectedGun, selectedDefinition),
+                gun, player.getInventory().getSelectedSlot(), () -> drawPlan(selectedGun, selectedDefinition),
                 ClientWeaponHandoffHandler::tickHolsterDuration, holsterTaskActive)) {
             animationSink.test(event);
         }
@@ -206,7 +206,7 @@ public final class ClientWeaponHandoffHandler {
                 ? 1 : ClientAmmoPrediction.ammo(stack);
     }
 
-    private static ResourceLocation contentId(ItemStack stack) {
+    private static Identifier contentId(ItemStack stack) {
         return isGwoGun(stack) ? GunData.contentId(stack) : null;
     }
 
@@ -216,6 +216,6 @@ public final class ClientWeaponHandoffHandler {
                 && GunData.contentId(stack) != null;
     }
 
-    public record HandoffState(ItemStack gun, ResourceLocation contentId, GunDefinition definition) {
+    public record HandoffState(ItemStack gun, Identifier contentId, GunDefinition definition) {
     }
 }

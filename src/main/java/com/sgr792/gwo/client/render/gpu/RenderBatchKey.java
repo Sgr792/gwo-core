@@ -1,7 +1,7 @@
 package com.sgr792.gwo.client.render.gpu;
 
 import com.sgr792.gwo.client.render.GwoRenderPass;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 record RenderBatchKey(GwoRenderPass pass, Object renderTypeKey, int shaderId, Object bufferKey,
                       DrawState drawState, MaterialKey material, boolean transparent,
@@ -50,8 +50,8 @@ record RenderBatchKey(GwoRenderPass pass, Object renderTypeKey, int shaderId, Ob
         }
     }
 
-    record MaterialKey(ResourceLocation diffuse, ResourceLocation normal, ResourceLocation specular,
-                       ResourceLocation roughness, ResourceLocation metallic, ResourceLocation emissive,
+    record MaterialKey(Identifier diffuse, Identifier normal, Identifier specular,
+                       Identifier roughness, Identifier metallic, Identifier emissive,
                        float specularStrength, float roughnessValue, float metallicValue, float emissiveStrength,
                        float alpha, boolean depthWrite, boolean depthTest, boolean doubleSided) {
         static MaterialKey of(GltfRenderMaterial material) {

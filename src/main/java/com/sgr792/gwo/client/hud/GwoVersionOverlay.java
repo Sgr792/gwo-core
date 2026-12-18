@@ -2,7 +2,7 @@ package com.sgr792.gwo.client.hud;
 
 import com.sgr792.gwo.GwoMod;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 final class GwoVersionOverlay {
     private static final String LABEL = "GWO " + GwoMod.version();
@@ -10,7 +10,7 @@ final class GwoVersionOverlay {
 
     private GwoVersionOverlay() {}
 
-    static float left(GuiGraphics graphics, Minecraft minecraft, float hudScale) {
+    static float left(GuiGraphicsExtractor graphics, Minecraft minecraft, float hudScale) {
         return graphics.guiWidth() - (MARGIN + minecraft.font.width(LABEL)) * scale(minecraft, hudScale);
     }
 
@@ -21,14 +21,14 @@ final class GwoVersionOverlay {
         return (float) Math.min(1.0, pixelScale / guiScale);
     }
 
-    static void draw(GuiGraphics graphics, Minecraft minecraft, float hudScale) {
+    static void draw(GuiGraphicsExtractor graphics, Minecraft minecraft, float hudScale) {
         float scale = scale(minecraft, hudScale);
         var pose = graphics.pose();
-        pose.pushPose();
-        pose.translate(graphics.guiWidth(), graphics.guiHeight(), 0);
-        pose.scale(scale, scale, 1);
-        graphics.drawString(minecraft.font, LABEL, -MARGIN - minecraft.font.width(LABEL),
+        pose.pushMatrix();
+        pose.translate(graphics.guiWidth(), graphics.guiHeight());
+        pose.scale(scale, scale);
+        graphics.text(minecraft.font, LABEL, -MARGIN - minecraft.font.width(LABEL),
                 -MARGIN - minecraft.font.lineHeight, 0xFFBFBFBF, true);
-        pose.popPose();
+        pose.popMatrix();
     }
 }

@@ -5,7 +5,7 @@ import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.item.GunData;
 import com.sgr792.gwo.modular.ModuleActionStateResolver;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** Resolves logical gun actions to animation states supplied by installed modules. */
@@ -23,7 +23,7 @@ public final class ModuleAnimationOverrides {
         if (logicalState == null || logicalState.isBlank() || stack == null || stack.isEmpty()) {
             return logicalState;
         }
-        ResourceLocation contentId = GunData.contentId(stack);
+        Identifier contentId = GunData.contentId(stack);
         GunDefinition definition = contentId == null ? null : WeaponContentRegistry.get(contentId);
         if (definition == null || definition.moduleTree() == null || !definition.moduleTree().enabled()) {
             return logicalState;

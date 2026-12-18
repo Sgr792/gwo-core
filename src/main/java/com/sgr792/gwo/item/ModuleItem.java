@@ -21,8 +21,11 @@ public class ModuleItem<T extends IModular> extends NoRepairNoEnchantmentItem {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        super.appendHoverText(stack, context, tooltip, flag);
+    public void appendHoverText(ItemStack stack, TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display,
+                                java.util.function.Consumer<Component> output, TooltipFlag flag) {
+        super.appendHoverText(stack, context, display, output, flag);
+        List<Component> tooltip = new java.util.ArrayList<>();
         module.appendHoverText(stack, context, tooltip, flag);
+        tooltip.forEach(output);
     }
 }

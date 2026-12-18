@@ -1,9 +1,11 @@
 package com.sgr792.gwo.client.render.gpu;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.sgr792.gwo.client.GltfModelCache;
 import com.sgr792.gwo.client.render.context.GunRenderContext;
 import com.sgr792.gwo.client.render.context.ModuleBonePose;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 /** Submits modular attachments through their shared buffered GPU path. */
 public final class ModuleGpuRenderer {
@@ -56,7 +58,7 @@ public final class ModuleGpuRenderer {
                     model, material, context.poseStack().last().pose(), context.packedLight(),
                     matrices, (bone, mesh) -> visible.visible(bone, mesh)
                             && !(weighted && WeightedGltfMeshRenderer.deforms(model, mesh)),
-                    RenderType.entityTranslucent(material.diffuse()));
+                    RenderTypes.entityTranslucent(material.diffuse()));
         }
     }
 

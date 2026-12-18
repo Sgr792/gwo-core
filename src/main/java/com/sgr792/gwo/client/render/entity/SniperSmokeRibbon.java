@@ -1,21 +1,17 @@
 package com.sgr792.gwo.client.render.entity;
 
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import com.sgr792.gwo.compat.IrisCompat;
-import com.sgr792.gwo.client.render.fx.IrisLaserLayer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.ParticleStatus;
+import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -29,12 +25,10 @@ public final class SniperSmokeRibbon {
     private static final Map<Key,Shot> SHOTS=new LinkedHashMap<>();
     private static final Map<Key,Pending> PENDING=new LinkedHashMap<>();
     private static ClientLevel activeLevel;
-    private static final net.minecraft.client.renderer.MultiBufferSource.BufferSource BUFFERS=
-            net.minecraft.client.renderer.MultiBufferSource.immediate(new com.mojang.blaze3d.vertex.ByteBufferBuilder(65536));
     private SniperSmokeRibbon() { }
     public static void clear() { SHOTS.clear(); PENDING.clear(); activeLevel=null; }
     private static double now(Minecraft mc) {
-        return mc.level.getGameTime()+mc.getTimer().getGameTimeDeltaPartialTick(false);
+        return mc.level.getGameTime()+mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
     }
     public static void confirmShot(net.minecraft.world.entity.player.Player player,String identity,long event,
                                    Vec3 direction,boolean tracerVisible) {
@@ -102,7 +96,7 @@ public final class SniperSmokeRibbon {
             boolean tracerVisible,float size,int color,double created) { }
 
     public static void render(RenderLevelStageEvent event) {
-        if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_LEVEL || IrisCompat.isRenderingShadowPass())return;
+        if(!(event instanceof RenderLevelStageEvent.AfterLevel) || IrisCompat.isRenderingShadowPass())return;
         Minecraft mc=Minecraft.getInstance();
         if(mc.level!=activeLevel){clear();activeLevel=mc.level;}
         if(mc.level==null)return;
@@ -114,62 +108,50 @@ public final class SniperSmokeRibbon {
                 PENDING.remove(entry.getKey());
             } else resolveMuzzle(entry.getKey(),entry.getValue());
         }
-        if(SHOTS.isEmpty() || com.sgr792.gwo.client.render.gpu.GwoShaders.laserLayer()==null)return;
-        double now=mc.level.getGameTime()+event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        if(SHOTS.isEmpty())return;
+        double now=now(mc);
         SHOTS.values().removeIf(shot->shot.trail.expired(now));
         boolean smokeEnabled=mc.options.particles().get()!=ParticleStatus.MINIMAL;
-        Vec3 camera=event.getCamera().getPosition();
-        try(var state=new SmokeWorldRenderState(event.getProjectionMatrix())) {
-        PoseStack poses=new PoseStack();
-        poses.mulPose(event.getModelViewMatrix()); poses.translate(-camera.x,-camera.y,-camera.z);
-        var buffers=BUFFERS;
-        VertexConsumer consumer=null;
-        int total=0;
-        for(Shot shot:SHOTS.values()) {
-            if(consumer!=null){flushSmoke(buffers);consumer=null;}
-            renderMissingTracer(shot,now,camera,poses,buffers);
-            if(!smokeEnabled)continue;
-            shot.trail.prune(now);
-            var nodes=shot.trail.nodes;
-            if(nodes.size()<2)continue;
-            double first=nodes.getFirst().distance(),last=shot.trail.head().distance();
-            if(!shot.loggedRender && now-shot.started>=1) {
-                float maxAlpha=0;
-                for(var node:nodes)maxAlpha=Math.max(maxAlpha,opacity(node,first,last,now,camera));
+        Vec3 camera=event.getLevelRenderState().cameraRenderState.pos;
+        SmokeWorldRenderState.submit(buffers -> {
+            PoseStack poses=new PoseStack();
+            poses.mulPose(event.getModelViewMatrix()); poses.translate(-camera.x,-camera.y,-camera.z);
+            VertexConsumer consumer=null;
+            int total=0;
+            for(Shot shot:SHOTS.values()) {
+                if(consumer!=null){buffers.endBatch(Material.VALUE);consumer=null;}
+                renderMissingTracer(shot,now,camera,poses,buffers);
+                if(!smokeEnabled)continue;
+                shot.trail.prune(now);
+                var nodes=shot.trail.nodes;
+                if(nodes.size()<2)continue;
+                double first=nodes.getFirst().distance(),last=shot.trail.head().distance();
+                if(!shot.loggedRender && now-shot.started>=1) {
+                    float maxAlpha=0;
+                    for(var node:nodes)maxAlpha=Math.max(maxAlpha,opacity(node,first,last,now,camera));
 
-                shot.loggedRender=true;
+                    shot.loggedRender=true;
+                }
+                int stride=mc.options.particles().get()==ParticleStatus.DECREASED
+                        || nodes.getFirst().position().distanceToSqr(camera)>48*48?2:1;
+                if(now>=shot.nextLightUpdate) {
+                    shot.light=net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level,BlockPos.containing(nodes.get(nodes.size()/2).position()));
+                    shot.nextLightUpdate=now+5;
+                }
+                for(int i=0;i<nodes.size();i+=stride) {
+                    var a=nodes.get(i);
+                    var b=i+stride<nodes.size()?nodes.get(i+stride):shot.trail.head();
+                    if(b.distance()-a.distance()<1e-6)continue;
+                    Vec3 midpoint=a.position().add(b.position()).scale(.5);
+                    if(midpoint.distanceToSqr(camera)>96*96)continue;
+                    if(consumer==null)consumer=buffers.getBuffer(Material.VALUE);
+                    emit(a,b,first,last,now,shot.seed,camera,shot.light,consumer,poses.last());
+                    if(++total>=640)break;
+                }
+                if(total>=640)break;
             }
-            int stride=mc.options.particles().get()==ParticleStatus.DECREASED
-                    || nodes.getFirst().position().distanceToSqr(camera)>48*48?2:1;
-            if(now>=shot.nextLightUpdate) {
-                shot.light=LevelRenderer.getLightColor(mc.level,BlockPos.containing(nodes.get(nodes.size()/2).position()));
-                shot.nextLightUpdate=now+5;
-            }
-            for(int i=0;i<nodes.size();i+=stride) {
-                var a=nodes.get(i);
-                var b=i+stride<nodes.size()?nodes.get(i+stride):shot.trail.head();
-                if(b.distance()-a.distance()<1e-6)continue;
-                Vec3 midpoint=a.position().add(b.position()).scale(.5);
-                if(midpoint.distanceToSqr(camera)>96*96)continue;
-                if(consumer==null)consumer=buffers.getBuffer(Material.VALUE);
-                emit(a,b,first,last,now,shot.seed,camera,shot.light,consumer,poses.last());
-                if(++total>=640)break;
-            }
-            if(total>=640)break;
-        }
-        if(consumer!=null)flushSmoke(buffers);
-        }
-    }
-
-    private static void flushSmoke(net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers) {
-        // The shader pack composites the world after AFTER_LEVEL. Drawing directly to the main
-        // target here is overwritten by that composite, so capture against the current world
-        // depth and add the smoke after Iris finishes, just like the first-person laser layer.
-        try (var capture = IrisLaserLayer.begin()) {
-            if (capture == null) Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
-            com.mojang.blaze3d.systems.RenderSystem.colorMask(true,true,true,true);
-            buffers.endBatch(Material.VALUE);
-        }
+            if(consumer!=null)buffers.endBatch(Material.VALUE);
+        });
     }
 
     private static Vec3 drift(SmokeRibbonTrail.Node n,double now,double seed) {
@@ -191,8 +173,8 @@ public final class SniperSmokeRibbon {
         Vec3 cross=bp.subtract(ap).cross(ap.add(bp).scale(.5).subtract(camera));
         if(cross.lengthSqr()<1e-12)return;
         Vec3 side=cross.normalize();
-        double focal=Math.max(1,Math.abs(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix().m11())
-                *Minecraft.getInstance().getMainRenderTarget().height*.5);
+        double focal=Math.max(1,Math.abs(Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.projectionMatrix.m11())
+                *Minecraft.getInstance().gameRenderer.mainRenderTarget().height*.5);
         double aWidth=Math.min(.28,Math.max(SmokeRibbonTrail.width(now-a.born()),ap.distanceTo(camera)/focal*2.2));
         double bWidth=Math.min(.28,Math.max(SmokeRibbonTrail.width(now-b.born()),bp.distanceTo(camera)/focal*2.2));
         Vec3 aw=side.scale(aWidth*.5),bw=side.scale(bWidth*.5);
@@ -211,7 +193,7 @@ public final class SniperSmokeRibbon {
                 .setColor(.83F*shade,.85F*shade,.87F*shade,alpha).setUv(u,v).setLight(light);
     }
     private static void renderMissingTracer(Shot shot,double now,Vec3 camera,PoseStack poses,
-                                           net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers) {
+                                           GwoGeometryBatch buffers) {
         boolean local=shot.pending.player==Minecraft.getInstance().player;
         if(shot.realTracerSeen || !shot.pending.tracerVisible || now-shot.started>1.2
                 || (local && !com.sgr792.gwo.config.GwoClientConfig.FIRST_PERSON_BULLET_TRACER.get()))return;
@@ -239,12 +221,7 @@ public final class SniperSmokeRibbon {
         }
     }
     private static final class Material {
-        static final RenderType VALUE=RenderType.create("gwo_sniper_smoke_ribbon",DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP,
-                VertexFormat.Mode.QUADS,32768,false,true,RenderType.CompositeState.builder()
-                .setShaderState(new RenderStateShard.ShaderStateShard(com.sgr792.gwo.client.render.gpu.GwoShaders::laserLayer))
-                .setTextureState(new RenderStateShard.TextureStateShard(ResourceLocation.fromNamespaceAndPath("gwo","textures/effects/sniper_smoke.png"),true,false))
-                .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY).setCullState(RenderStateShard.NO_CULL)
-                .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST).setWriteMaskState(RenderStateShard.COLOR_WRITE)
-                .createCompositeState(false));
+        static final RenderType VALUE = com.sgr792.gwo.client.render.GwoRenderTypes.getMuzzleSmoke(
+                Identifier.fromNamespaceAndPath("gwo", "textures/effects/sniper_smoke.png"));
     }
 }

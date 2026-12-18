@@ -5,7 +5,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
@@ -27,8 +27,8 @@ public final class ModDamageTypes {
     public static DamageSource bullet(RegistryAccess access, Entity projectile, Entity shooter,
                                       boolean armorPiercing) {
         ResourceKey<DamageType> key = armorPiercing ? ARMOR_PIERCING_BULLET : BULLET;
-        Holder.Reference<DamageType> holder = access.registryOrThrow(Registries.DAMAGE_TYPE)
-                .getHolderOrThrow(key);
+        Holder.Reference<DamageType> holder = access.lookupOrThrow(Registries.DAMAGE_TYPE)
+                .getOrThrow(key);
         return new DamageSource(holder, projectile, shooter);
     }
 
@@ -36,7 +36,7 @@ public final class ModDamageTypes {
         return ResourceKey.create(Registries.DAMAGE_TYPE, id(path));
     }
 
-    private static ResourceLocation id(String path) {
-        return ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, path);
+    private static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, path);
     }
 }

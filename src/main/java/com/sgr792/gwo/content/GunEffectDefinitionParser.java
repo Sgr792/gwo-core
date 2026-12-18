@@ -3,7 +3,7 @@ package com.sgr792.gwo.content;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import com.sgr792.gwo.content.GunDefinition.*;
 import static com.sgr792.gwo.content.GunJsonValues.*;
 
@@ -13,9 +13,9 @@ final class GunEffectDefinitionParser {
 
     static SoundEventSettings soundEventSettings(JsonObject json) {
         JsonObject object = object(json, "sound_events");
-        var remote = new java.util.HashMap<ResourceLocation, ResourceLocation>();
+        var remote = new java.util.HashMap<Identifier, Identifier>();
         object(object, "remote_overrides").entrySet().forEach(entry -> remote.put(
-                ResourceLocation.parse(entry.getKey()), ResourceLocation.parse(entry.getValue().getAsString())));
+                Identifier.parse(entry.getKey()), Identifier.parse(entry.getValue().getAsString())));
         return new SoundEventSettings(
                 resource(object, "fire"),
                 resource(object, "fire_ads"),
@@ -140,7 +140,7 @@ final class GunEffectDefinitionParser {
         muzzleFlash.getAsJsonArray("layers").forEach(element -> {
             if (!element.isJsonObject()) return;
             JsonObject layer = element.getAsJsonObject();
-            ResourceLocation texture = resource(layer, "texture");
+            Identifier texture = resource(layer, "texture");
             MuzzleFlashLayerType type = MuzzleFlashLayerType.parse(string(layer, "type", "front"));
             if (texture == null && type != MuzzleFlashLayerType.ENERGY_PULSE && type != MuzzleFlashLayerType.SPARKS) return;
             int layerIndex = index[0]++;

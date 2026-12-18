@@ -6,15 +6,9 @@
     "LLL"
   ],
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "C": {
-      "item": "minecraft:crafting_table"
-    },
-    "L": {
-      "tag": "minecraft:logs"
-    }
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:crafting_table",
+    "L": "#minecraft:logs"
   },
   "result": {
     "id": "gwo:gunsmith_workbench",

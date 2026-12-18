@@ -8,18 +8,18 @@ import com.sgr792.gwo.client.runtime.ClientModuleTreeCache;
 import com.sgr792.gwo.client.runtime.RuntimeAnimationSnapshot;
 import com.sgr792.gwo.client.runtime.RuntimeBaseSample;
 import com.sgr792.gwo.client.runtime.PoseStructuralKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import java.util.Map;
 
 public record FirstPersonPoseFrame(
-        ResourceLocation contentId,
+        Identifier contentId,
         int ammo,
         GltfModelCache.BakedGltfModel model,
         GunAnimationCache.AnimationSet animationSet,
         RuntimeBaseSample baseSample,
         RuntimeAnimationSnapshot animationSnapshot,
         PoseStructuralKey structuralKey,
-        ResourceLocation fallbackTexture,
+        Identifier fallbackTexture,
         AnimationPose poseTemplate,
         GunRenderObject renderObject,
         GunVisualState visualState,
@@ -31,14 +31,14 @@ public record FirstPersonPoseFrame(
         String itemIdentity,
         String shaderPackState,
         Map<String, Boolean> visibilityCache) {
-    public FirstPersonPoseFrame(ResourceLocation contentId,
+    public FirstPersonPoseFrame(Identifier contentId,
                                 int ammo,
                                 GltfModelCache.BakedGltfModel model,
                                 GunAnimationCache.AnimationSet animationSet,
                                 RuntimeBaseSample baseSample,
                                 RuntimeAnimationSnapshot animationSnapshot,
                                 PoseStructuralKey structuralKey,
-                                ResourceLocation fallbackTexture,
+                                Identifier fallbackTexture,
                                 AnimationPose pose,
                                 JmeBonePoseSampler poseSampler,
                                 GunRenderStatusCache statusCache,
@@ -56,10 +56,10 @@ public record FirstPersonPoseFrame(
                 visibilityCache);
     }
 
-    public FirstPersonPoseFrame(ResourceLocation contentId, int ammo, GltfModelCache.BakedGltfModel model,
+    public FirstPersonPoseFrame(Identifier contentId, int ammo, GltfModelCache.BakedGltfModel model,
             GunAnimationCache.AnimationSet animationSet, RuntimeBaseSample baseSample,
             RuntimeAnimationSnapshot animationSnapshot, PoseStructuralKey structuralKey,
-            ResourceLocation fallbackTexture, AnimationPose pose, JmeBonePoseSampler poseSampler,
+            Identifier fallbackTexture, AnimationPose pose, JmeBonePoseSampler poseSampler,
             GunRenderStatusCache statusCache, GunRenderObject renderObject, GunVisualState visualState,
             GunSlotVisibilityState slotVisibilityState, FirstPersonGunRenderContext firstPersonGunContext,
             ModuleRenderPlan moduleRenderPlan, ClientModuleTreeCache.Snapshot moduleSnapshot,
@@ -71,12 +71,12 @@ public record FirstPersonPoseFrame(
                 shaderPackState, visibilityCache);
     }
 
-    public boolean matches(ResourceLocation nextContentId, int nextAmmo,
+    public boolean matches(Identifier nextContentId, int nextAmmo,
                            GltfModelCache.BakedGltfModel nextModel,
                            GunAnimationCache.AnimationSet nextAnimationSet,
                            RuntimeBaseSample nextBaseSample,
                            PoseStructuralKey nextStructuralKey,
-                           ResourceLocation nextTexture,
+                           Identifier nextTexture,
                            ClientModuleTreeCache.Snapshot nextModuleSnapshot,
                            String nextArmProfileKey,
                            String nextItemIdentity,
@@ -93,12 +93,12 @@ public record FirstPersonPoseFrame(
                 && java.util.Objects.equals(shaderPackState, nextShaderPackState);
     }
 
-    public boolean matches(ResourceLocation nextContentId, int nextAmmo,
+    public boolean matches(Identifier nextContentId, int nextAmmo,
                            GltfModelCache.BakedGltfModel nextModel,
                            GunAnimationCache.AnimationSet nextAnimationSet,
                            RuntimeBaseSample nextBaseSample,
                            PoseStructuralKey nextStructuralKey,
-                           ResourceLocation nextTexture,
+                           Identifier nextTexture,
                            ClientModuleTreeCache.Snapshot nextModuleSnapshot,
                            String nextArmProfileKey) {
         return matches(nextContentId, nextAmmo, nextModel, nextAnimationSet, nextBaseSample, nextStructuralKey,

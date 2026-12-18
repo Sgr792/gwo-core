@@ -9,7 +9,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
@@ -77,7 +77,7 @@ public final class HitFeedbackPlayer {
         // Pack sound declarations can be absent; the two audio layers are independent.
         if (feedbackEvent != null) {
             activeFeedbackSound = SimpleSoundInstance.forUI(
-                    feedbackEvent, 1.0F, feedbackVolume(feedbackType));
+                    net.minecraft.core.Holder.direct(feedbackEvent), 1.0F, feedbackVolume(feedbackType));
             minecraft.getSoundManager().play(activeFeedbackSound);
         }
 
@@ -114,8 +114,8 @@ public final class HitFeedbackPlayer {
     }
 
     private static SoundEvent soundEvent(String path) {
-        return BuiltInRegistries.SOUND_EVENT.get(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, path));
+        return BuiltInRegistries.SOUND_EVENT.getValue(
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, path));
     }
 
     static float feedbackVolume(int feedbackType) {

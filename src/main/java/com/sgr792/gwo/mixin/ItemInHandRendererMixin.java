@@ -1,13 +1,13 @@
 package com.sgr792.gwo.mixin;
 
 import com.sgr792.gwo.client.accessor.DualHandItemAccessor;
-import net.minecraft.client.renderer.ItemInHandRenderer;
+import net.minecraft.client.player.FirstPersonHandsAndItems;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 
-@Mixin(ItemInHandRenderer.class)
+@Mixin(FirstPersonHandsAndItems.class)
 public class ItemInHandRendererMixin implements DualHandItemAccessor {
-    private ItemStack mainHandItem;
+    @org.spongepowered.asm.mixin.Shadow private ItemStack mainHandItem;
 
     @Override
     public ItemStack gwo$getMainHandItem() {

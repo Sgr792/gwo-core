@@ -3,7 +3,7 @@ package com.sgr792.gwo.modular;
 import com.sgr792.gwo.content.GunDefinition;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public record GunProperties(float damage,
                             float standInaccuracy, float moveInaccuracy, float sneakInaccuracy,
@@ -54,7 +54,7 @@ public record GunProperties(float damage,
         PropertyAccumulator accumulator = PropertyAccumulator.of(base);
         for (ModuleTree.Unit unit : ModuleTree.read(modules)) {
             applyContentModuleProperties(definition, accumulator, unit);
-            ResourceLocation id = ResourceLocation.tryParse(unit.moduleId());
+            Identifier id = Identifier.tryParse(unit.moduleId());
             IModular module = ModuleRegister.get(id);
             if (module != null) {
                 module.modifyProperties(accumulator, unit);

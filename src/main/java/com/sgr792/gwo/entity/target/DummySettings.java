@@ -27,9 +27,9 @@ public record DummySettings(float maxHealth) {
 
     public static DummySettings read(ItemStack item) {
         var data = item.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        if (data.contains(KEY, Tag.TAG_COMPOUND)) {
-            var tag = data.getCompound(KEY);
-            var settings = new DummySettings(tag.getFloat("max_health"));
+        if ((data.get(KEY) instanceof net.minecraft.nbt.CompoundTag)) {
+            var tag = data.getCompoundOrEmpty(KEY);
+            var settings = new DummySettings(tag.getFloatOr("max_health", 0F));
             return settings.valid() ? settings : DEFAULT;
         }
         // The fourth field of older anvil labels stored maximum health.

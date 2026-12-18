@@ -4,13 +4,13 @@ import com.sgr792.gwo.client.GltfModelCache;
 import com.sgr792.gwo.client.render.context.ModularRenderModel;
 import com.sgr792.gwo.client.render.gpu.GltfRenderMaterial;
 import com.sgr792.gwo.client.runtime.RuntimeBoneRenderStatus;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 
 public final class FirstPersonArmRenderState {
     private final ArmState left = new ArmState();
     private final ArmState right = new ArmState();
-    private ResourceLocation texture;
+    private Identifier texture;
     private BufferedPlayerArmModel armModel;
     private GltfModelCache.BakedGltfModel nativeModel;
     private ModularRenderModel modularModel = ModularRenderModel.EMPTY;
@@ -18,7 +18,7 @@ public final class FirstPersonArmRenderState {
     private com.sgr792.gwo.media.RuntimePose nativeOwner;
     public com.sgr792.gwo.media.RuntimePose nativeOwner() { return nativeOwner; }
     public boolean slim() { return slim; }
-    public void beginNative(ResourceLocation texture, GltfModelCache.BakedGltfModel model, boolean slim,
+    public void beginNative(Identifier texture, GltfModelCache.BakedGltfModel model, boolean slim,
                             com.sgr792.gwo.media.RuntimePose owner) {
         java.util.Objects.requireNonNull(model);
         if (!model.hasNativePose()) throw new IllegalArgumentException("Native arms require a native model");
@@ -37,7 +37,7 @@ public final class FirstPersonArmRenderState {
     public FirstPersonArmRenderState() {
     }
 
-    public void begin(ResourceLocation texture, BufferedPlayerArmModel armModel, boolean slim) {
+    public void begin(Identifier texture, BufferedPlayerArmModel armModel, boolean slim) {
         nativeOwner = null;
         if (nativeModel != null || this.armModel != armModel || !java.util.Objects.equals(this.texture, texture)) {
             this.texture = texture;
@@ -68,7 +68,7 @@ public final class FirstPersonArmRenderState {
         state.rigidParts.update(state.pose, state.layerPose, state.layerJointIndex >= 0);
     }
 
-    public ResourceLocation texture() {
+    public Identifier texture() {
         return texture;
     }
 

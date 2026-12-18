@@ -34,7 +34,7 @@ public final class GunSpreadSystem {
         CompoundTag properties = GunData.propertiesTag(gun);
         float fallback = value(definition.inaccuracy(), type);
         float configured = properties.contains(type.propertyKey())
-                ? properties.getFloat(type.propertyKey()) : fallback;
+                ? properties.getFloatOr(type.propertyKey(), 0F) : fallback;
         return Math.max(0.0F, configured) * Math.max(0.0F, ammunitionMultiplier);
     }
 

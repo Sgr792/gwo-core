@@ -17,12 +17,12 @@ public final class WorkbenchRegistration {
             BLOCKS.registerBlock(
                     "gunsmith_workbench",
                     WorkbenchBlock::new,
-                    BlockBehaviour.Properties.of()
+                    () -> BlockBehaviour.Properties.of()
                             .mapColor(MapColor.METAL)
                             .strength(3.5F)
-                            .sound(net.minecraft.world.level.block.SoundType.METAL)
+                            .sound(net.minecraft.world.level.block.sounds.BlockSoundSets.METAL)
                             .noOcclusion()
-                            .pushReaction(PushReaction.BLOCK));
+                            .pushReaction(PushReaction.IMMOVEABLE));
     public static final DeferredRegister<BlockEntityType<?>> ENTITIES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, "gwo");
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WorkbenchEntity>>
@@ -30,8 +30,7 @@ public final class WorkbenchRegistration {
                     ENTITIES.register(
                             "gunsmith_workbench",
                             () ->
-                                    BlockEntityType.Builder.of(WorkbenchEntity::new, BLOCK.get())
-                                            .build(null));
+                                    new BlockEntityType<>(WorkbenchEntity::new, BLOCK.get()));
     public static final DeferredRegister<MenuType<?>> MENUS =
             DeferredRegister.create(Registries.MENU, "gwo");
     public static final DeferredHolder<MenuType<?>, MenuType<WorkbenchMenu>> MENU =

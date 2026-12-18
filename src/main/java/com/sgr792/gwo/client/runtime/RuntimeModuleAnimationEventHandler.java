@@ -9,7 +9,7 @@ import com.sgr792.gwo.modular.IModular;
 import com.sgr792.gwo.modular.ModuleRegister;
 import com.sgr792.gwo.modular.ModuleTree;
 import java.util.List;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 public final class RuntimeModuleAnimationEventHandler {
@@ -47,7 +47,7 @@ public final class RuntimeModuleAnimationEventHandler {
                 publishModuleVariables(unit, moduleDefinition, eventName);
                 runEventActions(stack, moduleDefinition, eventName, context.stateName());
             }
-            IModular module = ModuleRegister.get(ResourceLocation.tryParse(unit.moduleId()));
+            IModular module = ModuleRegister.get(Identifier.tryParse(unit.moduleId()));
             if (module == null) {
                 continue;
             }
@@ -88,7 +88,7 @@ public final class RuntimeModuleAnimationEventHandler {
 
     private static GunDefinition definition(ItemStack stack, RuntimeAnimationEventBus.EventContext context) {
         String content = context.param("content");
-        ResourceLocation id = content == null ? GunData.contentId(stack) : ResourceLocation.tryParse(content);
+        Identifier id = content == null ? GunData.contentId(stack) : Identifier.tryParse(content);
         return id == null ? null : WeaponContentRegistry.get(id);
     }
 }

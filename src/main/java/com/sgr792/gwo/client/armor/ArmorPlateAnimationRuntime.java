@@ -8,7 +8,7 @@ import com.sgr792.gwo.content.GunDefinition;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Owns the authored armor-plate enter/loop/exit animation package. */
 final class ArmorPlateAnimationRuntime {
@@ -23,7 +23,7 @@ final class ArmorPlateAnimationRuntime {
     static final String EVENT_CLOSE = "armor_close";
 
     private static final String CHANNEL = "armor_plate";
-    private static final ResourceLocation ANIMATIONS = ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier ANIMATIONS = Identifier.fromNamespaceAndPath(
             GwoMod.MOD_ID, "gltf/equipment/armor.anim.glb");
     private static final float RAISE_FALLBACK = frames(46);
     private static final float IDLE_FALLBACK = frames(33);
@@ -110,7 +110,7 @@ final class ArmorPlateAnimationRuntime {
         if (nativeBound || fixedRaiseDuration > 0) return;
         try {
             var target = com.sgr792.gwo.client.jme.ProtectedRuntimeModels.find(
-                    ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "gltf/equipment/armor.glb"));
+                    Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "gltf/equipment/armor.glb"));
             if (target != null) bindNative(target);
         } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
     }

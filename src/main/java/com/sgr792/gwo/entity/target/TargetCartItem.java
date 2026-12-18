@@ -31,11 +31,11 @@ public final class TargetCartItem extends Item {
         if (player != null && (player.isSpectator() || !level.mayInteract(player, pos))) return InteractionResult.FAIL;
         if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
 
-        var cart = type.get().create(server);
+        var cart = type.get().create(server, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
         var stack = context.getItemInHand();
         if (cart == null || !cart.placeOnRail(pos, context.getHorizontalDirection())
                 || cart instanceof StrawTargetCart straw && !straw.mountTarget(server, stack)) {
-            if (player != null) player.displayClientMessage(Component.translatable("message.gwo.moving_target.clearance"), true);
+            if (player != null) player.sendOverlayMessage(Component.translatable("message.gwo.moving_target.clearance"));
             return InteractionResult.FAIL;
         }
         cart.setCustomName(stack.get(DataComponents.CUSTOM_NAME));
@@ -47,7 +47,7 @@ public final class TargetCartItem extends Item {
         }
         stack.consume(1, player);
         server.gameEvent(GameEvent.ENTITY_PLACE, pos, GameEvent.Context.of(player, state));
-        if (player != null) player.displayClientMessage(Component.translatable("message.gwo.moving_target.controls"), true);
+        if (player != null) player.sendOverlayMessage(Component.translatable("message.gwo.moving_target.controls"));
         return InteractionResult.CONSUME;
     }
 }

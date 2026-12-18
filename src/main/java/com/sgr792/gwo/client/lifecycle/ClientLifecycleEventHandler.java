@@ -76,6 +76,8 @@ public final class ClientLifecycleEventHandler {
         FirstPersonTracerSnapshotManager.clear();
         com.sgr792.gwo.client.render.entity.SniperSmokeRibbon.clear();
         BulletDecalManager.clear();
+        com.sgr792.gwo.client.render.fx.IrisLaserLayer.destroy();
+        com.sgr792.gwo.client.render.IrisExtendRT.clear();
         FxBudget.clear();
         HudWeaponIconRenderer.clear();
         HitFeedbackPlayer.clear();

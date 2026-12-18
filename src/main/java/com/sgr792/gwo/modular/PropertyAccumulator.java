@@ -14,7 +14,7 @@ public final class PropertyAccumulator {
     }
 
     public float get(String key, float fallback) {
-        return tag.contains(key) ? tag.getFloat(key) : fallback;
+        return tag.contains(key) ? tag.getFloatOr(key, 0F) : fallback;
     }
 
     public void set(String key, float value) {

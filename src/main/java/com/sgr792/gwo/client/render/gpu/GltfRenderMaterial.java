@@ -1,15 +1,15 @@
 package com.sgr792.gwo.client.render.gpu;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
-public record GltfRenderMaterial(ResourceLocation diffuse, ResourceLocation normal, ResourceLocation specular,
-                                 ResourceLocation roughness, ResourceLocation metallic, ResourceLocation emissive,
+public record GltfRenderMaterial(Identifier diffuse, Identifier normal, Identifier specular,
+                                 Identifier roughness, Identifier metallic, Identifier emissive,
                                  float specularStrength, float roughnessValue,
                                  float metallicValue, float emissiveStrength, float alpha,
                                  boolean depthWrite, boolean depthTest, boolean doubleSided,
                                  com.sgr792.gwo.content.AnimatedSurfaceSettings animatedSurface) {
-    public GltfRenderMaterial(ResourceLocation diffuse, ResourceLocation normal, ResourceLocation specular,
-                              ResourceLocation roughness, ResourceLocation metallic, ResourceLocation emissive,
+    public GltfRenderMaterial(Identifier diffuse, Identifier normal, Identifier specular,
+                              Identifier roughness, Identifier metallic, Identifier emissive,
                               float specularStrength, float roughnessValue, float metallicValue,
                               float emissiveStrength, float alpha, boolean depthWrite, boolean depthTest,
                               boolean doubleSided) {
@@ -20,8 +20,8 @@ public record GltfRenderMaterial(ResourceLocation diffuse, ResourceLocation norm
         OPAQUE,
         BLEND
     }
-    public GltfRenderMaterial(ResourceLocation diffuse, ResourceLocation normal, ResourceLocation specular,
-                              ResourceLocation roughness, ResourceLocation metallic, ResourceLocation emissive,
+    public GltfRenderMaterial(Identifier diffuse, Identifier normal, Identifier specular,
+                              Identifier roughness, Identifier metallic, Identifier emissive,
                               float specularStrength, float roughnessValue,
                               float metallicValue, float emissiveStrength) {
         this(diffuse, normal, specular, roughness, metallic, emissive,
@@ -29,12 +29,12 @@ public record GltfRenderMaterial(ResourceLocation diffuse, ResourceLocation norm
                 1.0F, true, true, false);
     }
 
-    public static GltfRenderMaterial of(ResourceLocation diffuse) {
+    public static GltfRenderMaterial of(Identifier diffuse) {
         return new GltfRenderMaterial(diffuse, null, null, null, null, null,
                 0.35F, 0.55F, 0.0F, 0.0F);
     }
 
-    public static GltfRenderMaterial of(ResourceLocation diffuse, ResourceLocation normal, ResourceLocation specular) {
+    public static GltfRenderMaterial of(Identifier diffuse, Identifier normal, Identifier specular) {
         return new GltfRenderMaterial(diffuse, normal, specular, null, null, null,
                 0.35F, 0.55F, 0.0F, 0.0F);
     }
@@ -122,8 +122,8 @@ public record GltfRenderMaterial(ResourceLocation diffuse, ResourceLocation norm
         return transparent() && doubleSided && specularStrength >= 0.8F && roughnessValue <= 0.2F;
     }
 
-    public ResourceLocation textureOrDefault(int unit, ResourceLocation fallback) {
-        ResourceLocation texture = switch (unit) {
+    public Identifier textureOrDefault(int unit, Identifier fallback) {
+        Identifier texture = switch (unit) {
             case 0 -> diffuse;
             case 1 -> normal;
             case 3 -> specular;

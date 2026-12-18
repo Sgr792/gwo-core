@@ -68,16 +68,16 @@ public final class ModuleTree {
                        CompoundTag renderParams) {
         public static Unit fromTag(CompoundTag tag) {
             return new Unit(
-                    tag.getInt("order"),
-                    tag.getString(NODE_ID),
-                    tag.getString(MODULE_ID),
-                    tag.getString(PARENT_ID),
-                    tag.getString(SLOT_NAME),
-                    tag.getString(TYPE),
-                    tag.getString(ANCHOR_NODE),
-                    tag.getFloat(OFFSET_Z),
-                    tag.getBoolean(REVERSE_MODEL),
-                    tag.getCompound(RENDER_PARAMS).copy());
+                    tag.getIntOr("order", 0),
+                    tag.getStringOr(NODE_ID, ""),
+                    tag.getStringOr(MODULE_ID, ""),
+                    tag.getStringOr(PARENT_ID, ""),
+                    tag.getStringOr(SLOT_NAME, ""),
+                    tag.getStringOr(TYPE, ""),
+                    tag.getStringOr(ANCHOR_NODE, ""),
+                    tag.getFloatOr(OFFSET_Z, 0F),
+                    tag.getBooleanOr(REVERSE_MODEL, false),
+                    tag.getCompoundOrEmpty(RENDER_PARAMS).copy());
         }
 
         public CompoundTag toTag() {

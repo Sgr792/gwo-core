@@ -26,19 +26,19 @@ import com.sgr792.gwo.client.thirdperson.ThirdPersonGunPoseStates;
 import com.sgr792.gwo.client.thirdperson.ThirdPersonPlayerArmPoseApplier;
 import java.util.Objects;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
-import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 
 /** Clears every client cache that can retain data from a previous content generation. */
 public final class ClientResourceReloadHandler {
     private ClientResourceReloadHandler() {
     }
 
-    public static void register(RegisterClientReloadListenersEvent event,
+    public static void register(AddClientReloadListenersEvent event,
                                 ScopeFovTransition hybridScopeFov,
                                 Runnable markManifestDirty) {
         Objects.requireNonNull(hybridScopeFov, "hybridScopeFov");
         Objects.requireNonNull(markManifestDirty, "markManifestDirty");
-        event.registerReloadListener((ResourceManagerReloadListener) resourceManager -> {
+        event.addListener(net.minecraft.resources.Identifier.fromNamespaceAndPath("gwo", "client_resources"), (ResourceManagerReloadListener) resourceManager -> {
             com.sgr792.gwo.content.ExternalContentPacks.invalidateResourceCaches();
             ClientResourceStatusEvents.resetNotices();
             RuntimeGunClient.INSTANCE.reset(ResetReason.CONTENT_RELOAD);
@@ -65,6 +65,10 @@ public final class ClientResourceReloadHandler {
             FirstPersonTracerSnapshotManager.clear();
             ProjectileModelRenderer.clear();
             BulletDecalManager.clear();
+        com.sgr792.gwo.client.render.fx.IrisLaserLayer.destroy();
+        com.sgr792.gwo.client.render.IrisExtendRT.clear();
+        com.sgr792.gwo.client.render.scope.ThermalSightRenderer.releaseTargets();
+        com.sgr792.gwo.client.render.fx.FlashlightModuleRenderer.reloadShaders();
             ClientModuleTreeCache.clear();
             RuntimeBoneVisibility.clear();
             HybridSightAnimator.clear();

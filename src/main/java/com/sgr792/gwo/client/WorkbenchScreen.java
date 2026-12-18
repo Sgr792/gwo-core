@@ -10,18 +10,18 @@ import com.sgr792.gwo.workbench.WorkbenchMenu;
 import com.sgr792.gwo.workbench.WorkbenchRecipe;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -35,14 +35,14 @@ import static com.sgr792.gwo.workbench.WorkbenchLayout.*;
 
 @net.neoforged.fml.common.EventBusSubscriber(modid = "gwo", value = net.neoforged.api.distmarker.Dist.CLIENT)
 public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> {
-    private static final ResourceLocation SHADE = ResourceLocation.parse("gwo:textures/gui/workbench/worktop_shade.png");
+    private static final Identifier SHADE = Identifier.parse("gwo:textures/gui/workbench/worktop_shade.png");
     private static final String[] CATEGORIES = {"firearm", "attachment", "ammo"};
     private static final int CATALOG_BAR = 151, PAGER = RIGHT - 126, ARROW = 24;
     private static final int TEXT = 0xffebede7, MUTED = 0xffc0c9c6, RULE = 0x5083918a, ACCENT = 0xffdbb472;
     private WorkbenchView view;
     private final List<Button> tabs = new ArrayList<>(), rows = new ArrayList<>();
     private final Map<String, String> slots = new HashMap<>();
-    private final Map<ResourceLocation, CreativeContentIndex.GunEntry> guns = new HashMap<>();
+    private final Map<Identifier, CreativeContentIndex.GunEntry> guns = new HashMap<>();
     private WorkbenchLayout layout;
     private WorkbenchTypography type;
     private Button filter, find, closeSearch, previous, next, minus, plus, craft, back;
@@ -67,19 +67,17 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
     // Vanilla widgets handle focus, narration and activation. Their painted bounds share the design coordinates.
     private Button control(int x, int y, int w, int h, Component label, Button.OnPress action) {
         return addRenderableWidget(new Button(px(x), px(y), px(x+w)-px(x), px(y+h)-px(y), label, action, n -> n.get()) {
-            @Override protected void renderWidget(GuiGraphics g, int mx, int my, float dt) {}
+            @Override protected void extractContents(GuiGraphicsExtractor g) {}
         });
     }
 
     @Override protected void init() {
         String query = search == null ? "" : search.getValue();
         layout = WorkbenchLayout.fit(width, height);
-        imageWidth = width;
-        imageHeight = height;
         super.init();
         if (view == null && minecraft.level != null) view = WorkbenchView.open(this, minecraft.level, menu.workbenchPos());
         if (type != null) type.close();
-        minecraft.getTextureManager().preload(SHADE, net.minecraft.Util.backgroundExecutor());
+        minecraft.getTextureManager().getTexture(SHADE);
         type = new WorkbenchTypography(layout.scale() * minecraft.getWindow().getGuiScale());
         tabs.clear(); rows.clear(); slots.clear(); guns.clear();
         var packNames = new ArrayList<String>();
@@ -111,11 +109,18 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         previous = control(PAGER, CATALOG_BAR, ARROW, 30, Component.translatable("spectatorMenu.previous_page"), b -> movePage(-1));
         next = control(RIGHT-ARROW, CATALOG_BAR, ARROW, 30, Component.translatable("spectatorMenu.next_page"), b -> movePage(1));
         Font inputFont = font instanceof FontAccessor accessor
-                ? new Font(id -> accessor.gwo$getFontSet(id.equals(Minecraft.DEFAULT_FONT)
-                    ? ResourceLocation.parse("gwo:workbench/body") : id), false) : font;
+                ? new Font(new Font.Provider() {
+                    @Override public net.minecraft.client.gui.GlyphSource glyphs(net.minecraft.network.chat.FontDescription id) {
+                        return accessor.gwo$provider().glyphs(id.equals(net.minecraft.network.chat.FontDescription.DEFAULT)
+                                ? new net.minecraft.network.chat.FontDescription.Resource(Identifier.parse("gwo:workbench/body")) : id);
+                    }
+                    @Override public net.minecraft.client.gui.font.glyphs.EffectGlyph effect() {
+                        return accessor.gwo$provider().effect();
+                    }
+                }) : font;
         search = new EditBox(inputFont, px(LEFT+4), px(CATALOG_BAR+7), px(PAGER-LEFT-38), Math.max(10,px(20)), tr("search"));
         search.setBordered(false); search.setTextShadow(false); search.setHint(tr("search")); search.setValue(query);
-        search.visible = searching; addRenderableWidget(search);
+        search.setVisible(searching); addRenderableWidget(search);
         search.setResponder(v -> { scroll = 0; refresh(); });
         for (int i = 0; i < layout.rows(0); i++) {
             int row = i;
@@ -143,7 +148,7 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
             else onClose();
         });
         rebuildTypes(); refresh(); layoutSlots();
-        if (search.visible) setFocused(search);
+        if (search.isVisible()) setFocused(search);
     }
 
     private Component packLabel(String pack) {
@@ -165,8 +170,8 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
 
     private void showSearch(boolean open) {
         searching = open;
-        search.visible = closeSearch.visible = open;
-        find.visible = !open;
+        search.setVisible(open); closeSearch.setVisible(search.isVisible());
+        find.setVisible(!open);
         if (open) setFocused(search);
         else { search.setValue(""); setFocused(null); }
     }
@@ -209,10 +214,10 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         if (!matches.contains(selected)) select(matches.isEmpty() ? -1 : matches.getFirst());
         scrollTo(scroll);
         packFilter.setMessage(packLabel(selectedPack));
-        filter.visible = !choosingPack && category == 1 && types.size() > 1;
-        if (filter.visible) filter.setMessage(subtype == 0 ? tr("all") : tr("type." + types.get(subtype)));
-        find.visible = !choosingPack && !searching;
-        search.visible = closeSearch.visible = !choosingPack && searching;
+        filter.setVisible(!choosingPack && category == 1 && types.size() > 1);
+        if (filter.isVisible()) filter.setMessage(subtype == 0 ? tr("all") : tr("type." + types.get(subtype)));
+        find.setVisible(!choosingPack && !searching);
+        search.setVisible(!choosingPack && searching); closeSearch.setVisible(search.isVisible());
         updateCraft();
     }
 
@@ -222,11 +227,11 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         int max = Math.max(0, size-capacity);
         scroll = Math.clamp(offset, 0, max);
         for (int i=0; i<rows.size(); i++) {
-            var b=rows.get(i); b.visible=i<capacity && i+scroll<size;
-            if (b.visible) b.setMessage(choosingPack ? packLabel(packs.get(scroll+i))
+            var b=rows.get(i); b.setVisible(i<capacity && i+scroll<size);
+            if (b.isVisible()) b.setMessage(choosingPack ? packLabel(packs.get(scroll+i))
                     : menu.results.get(filtered.get(scroll+i)).getHoverName());
         }
-        previous.visible = next.visible = max > 0;
+        previous.setVisible(max > 0); next.setVisible(previous.isVisible());
         previous.active = scroll > 0;
         next.active = scroll < max;
     }
@@ -297,14 +302,14 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
     private static volatile long tagVersion;
     @net.neoforged.bus.api.SubscribeEvent
     public static void invalidateIngredientTags(net.neoforged.neoforge.event.TagsUpdatedEvent event) {
-        if (event.getUpdateCause() == net.neoforged.neoforge.event.TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED) tagVersion++;
+        if (event instanceof net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived) tagVersion++;
     }
 
     private void updateCraft() {
         batches = Math.min(batches, maxBatches());
         boolean idle=menu.data.get(2)==0, output=menu.getSlot(0).hasItem();
         if (selected >= 0) refreshMaterials(menu.recipes.get(selected));
-        craft.visible=!output;
+        craft.setVisible(!output);
         craft.active=!output && !choosingPack && idle && selected>=0 && (minecraft.player.isCreative()
                 || canMake);
         craft.setMessage(tr(idle ? "make" : "working"));
@@ -312,8 +317,8 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         craft.setWidth(px(cw));
         back.setX(px(output ? LEFT : LEFT+cw+24));
         back.setWidth(px(38+type.width(FOOT,back.getMessage().getString())));
-        minus.visible = plus.visible = !choosingPack && selected>=0 && category==2;
-        if (minus.visible) {
+        minus.setVisible(!choosingPack && selected>=0 && category==2); plus.setVisible(minus.isVisible());
+        if (minus.isVisible()) {
             int y=layout.timeRule(filtered.size(),menu.recipes.get(selected).inputs().size())+34;
             minus.setY(px(y)); plus.setY(px(y));
         }
@@ -325,19 +330,36 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         if (menu.getSlot(0).hasItem()) {
             collectOutput();
         } else if (craft.active && selected>=0 && minecraft.gameMode!=null) {
-            PacketDistributor.sendToServer(new WorkbenchCraftPayload(menu.containerId,selected,batches));
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new WorkbenchCraftPayload(menu.containerId,selected,batches));
         }
     }
 
     private void collectOutput() {
         if (minecraft.gameMode!=null && menu.data.get(2)==0 && menu.getSlot(0).hasItem())
-            slotClicked(menu.getSlot(0), 0, 0, ClickType.QUICK_MOVE);
+            slotClicked(outputWidget, 0, 0, ContainerInput.QUICK_MOVE);
     }
 
-    @Override protected void slotClicked(Slot slot, int slotId, int mouseButton, ClickType type) {
+    private SlotWidget outputWidget;
+
+    @Override protected boolean hasClickedOutside(double x, double y) {
+        return x < 0 || y < 0 || x >= width || y >= height;
+    }
+
+    @Override protected void updateSlotWidgets() {
+        leftPos = topPos = 0;
+        var widgets = new java.util.ArrayList<SlotWidget>();
+        for (var slot : menu.slots) {
+            widgets.add(new SlotWidget(slot, minecraft, width, 0, 0, SlotWidget.defaultTooltip(minecraft)));
+        }
+        outputWidget = widgets.getFirst();
+        setSlotWidgets(widgets);
+    }
+
+    @Override protected void slotClicked(SlotWidget widget, int slotId, int mouseButton, ContainerInput type) {
+        Slot slot = widget == null ? null : widget.slot();
         boolean revealInventory = !inventoryOpen && slot != null && slot.index == 0 && slot.hasItem()
-                && (type == ClickType.PICKUP || type == ClickType.QUICK_MOVE || type == ClickType.SWAP);
-        super.slotClicked(slot, slotId, mouseButton, type);
+                && (type == ContainerInput.PICKUP || type == ContainerInput.QUICK_MOVE || type == ContainerInput.SWAP);
+        super.slotClicked(widget, slotId, mouseButton, type);
         inventoryDirty = true;
         if (slot != null && slot.index == 0) {
             if (revealInventory) inventoryOpen = true;
@@ -351,6 +373,7 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
     private void layoutSlots() {
         outputVisible=menu.getSlot(0).hasItem();
         menu.layout(inventoryX(),inventoryOpen?inventoryY():height+32,0,height+32);
+        updateSlotWidgets();
     }
     @Override protected void containerTick() {
         super.containerTick();
@@ -362,10 +385,10 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         updateCraft();
     }
 
-    private void background(GuiGraphics g, ResourceLocation id) {
+    private void background(GuiGraphicsExtractor g, Identifier id) {
         float scale=Math.max(width/1280f,height/720f);
         int w=Math.round(1280*scale), h=Math.round(720*scale);
-        g.blit(id,(width-w)/2,(height-h)/2,w,h,0,0,1280,720,1280,720);
+        g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, id, (width-w)/2, (height-h)/2, 0, 0, w, h, 1280, 720, 1280, 720);
     }
 
     private int previewRight() { return width-px(60); }
@@ -375,30 +398,29 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         return selected < 0 ? ItemStack.EMPTY : menu.results.get(selected);
     }
 
-    @Override public void renderBackground(GuiGraphics g, int mx, int my, float dt) {
-        renderBg(g, dt, mx, my);
+    @Override public void extractBackground(GuiGraphicsExtractor g) {
+        renderBg(g, g.partialTicks(), g.mouseX(), g.mouseY());
     }
 
-    @Override protected void renderBg(GuiGraphics g,float dt,int mx,int my) {
-        RenderSystem.enableBlend(); RenderSystem.defaultBlendFunc();
+    private void renderBg(GuiGraphicsExtractor g,float dt,int mx,int my) {
         background(g,SHADE);
-        g.pose().pushPose(); g.pose().scale(layout.scale(),layout.scale(),1);
+        g.pose().pushMatrix(); g.pose().scale(layout.scale(),layout.scale());
         drawPage(g,layout.at(mx),layout.at(my));
-        g.pose().popPose();
+        g.pose().popMatrix();
         if (inventoryOpen) {
             int x=inventoryX(), y=inventoryY();
             g.fill(x-5,y-17,x+165,y+78,0xf2192124);
-            g.drawString(font,playerInventoryTitle,x,y-13,TEXT,false);
-            for (int i=1;i<menu.slots.size();i++) { var b=menu.getSlot(i); g.renderOutline(b.x-1,b.y-1,18,18,RULE); }
+            g.text(font,playerInventoryTitle,x,y-13,TEXT,false);
+            for (int i=1;i<menu.slots.size();i++) { var b=menu.getSlot(i); g.outline(b.x-1,b.y-1,18,18,RULE); }
         }
     }
 
 
-    private void drawPage(GuiGraphics g,int mx,int my) {
+    private void drawPage(GuiGraphicsExtractor g,int mx,int my) {
         String packCaption = packFilter.getMessage().getString();
         if (!selectedPack.isEmpty()) packCaption = Component.translatable("creative.gwo.packs").getString() + "  ·  " + packCaption;
         g.enableScissor(px(LEFT),px(17),px(RIGHT-20),px(45));
-        type.draw(g,TAB,packCaption,LEFT,37,choosingPack || packFilter.isHoveredOrFocused() ? TEXT : MUTED);
+        type.draw(g,TAB,packCaption,LEFT,37,choosingPack || (packFilter.isHovered() || packFilter.isFocused()) ? TEXT : MUTED);
         g.disableScissor();
         type.draw(g,TAB,choosingPack ? "▴" : "▾",RIGHT-14,37,ACCENT);
         g.fill(LEFT,44,RIGHT,45,RULE);
@@ -412,7 +434,7 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
             x+=w+30;
         }
         int size=catalogSize();
-        if (filter.visible) {
+        if (filter.isVisible()) {
             String group = filter.getMessage().getString() + " ›";
             type.draw(g,LABEL,group,RIGHT-type.width(LABEL,group),130,MUTED);
         }
@@ -420,7 +442,7 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         else if (!searching) type.draw(g,LABEL,find.getMessage().getString(),LEFT,CATALOG_BAR+20,MUTED);
         else type.draw(g,TAB,"×",PAGER-24,CATALOG_BAR+20,TEXT);
         g.fill(LEFT,CATALOG_BAR+27,PAGER-8,CATALOG_BAR+28,searching?ACCENT:RULE);
-        if (next.visible) {
+        if (next.isVisible()) {
             String range = (scroll+1)+"–"+(scroll+pageSize())+" / "+size;
             type.draw(g,COUNT,"‹",PAGER+8,CATALOG_BAR+21,previous.active?TEXT:RULE);
             type.draw(g,TIME,range,(PAGER+RIGHT-type.width(TIME,range))/2,CATALOG_BAR+20,MUTED);
@@ -433,7 +455,7 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
             else if (mx>=LEFT && mx<RIGHT && my>=y && my<y+ROW) g.fill(LEFT,y,RIGHT,y+ROW,0x37465655);
             g.enableScissor(px(LEFT),px(y),px(RIGHT),px(y+ROW));
             type.draw(g,choosingPack?MATERIAL:ITEM,rows.get(i).getMessage().getString(),LEFT+10,y+23,active?0xff192428:0xffc0c9c9);
-            if (choosingPack && rows.get(i).isFocused()) g.renderOutline(LEFT,y,RIGHT-LEFT,ROW,ACCENT);
+            if (choosingPack && rows.get(i).isFocused()) g.outline(LEFT,y,RIGHT-LEFT,ROW,ACCENT);
             g.disableScissor();
         }
         int bottom = layout.listBottom(size,materialCount());
@@ -442,7 +464,7 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         scrollBar(g, LIST_Y, bottom-LIST_Y, pageSize(), size, scroll);
         if (!choosingPack && selected>=0) drawMaterials(g,menu.recipes.get(selected));
         if (!choosingPack && (selected>=0 || menu.data.get(2)!=0)) drawTime(g);
-        if (plus.visible) {
+        if (plus.isVisible()) {
             int y=layout.timeRule(size,menu.recipes.get(selected).inputs().size())+51;
             type.draw(g,COUNT,"−",LEFT+5,y,minus.active?TEXT:MUTED);
             type.draw(g,MATERIAL,tr("quantity",menu.recipes.get(selected).count()*batches).getString(),LEFT+31,y,TEXT);
@@ -459,14 +481,14 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         type.draw(g,FOOT,back.getMessage().getString(),bx+36,y+16,0xffe3e8e4);
     }
 
-    private void keycap(GuiGraphics g,String key,int x,int y,int w) {
+    private void keycap(GuiGraphicsExtractor g,String key,int x,int y,int w) {
         if (type.drawAuthored(g, KEY, key, x, y, TEXT)) return;
-        g.renderOutline(x,y,w,21,0xff9eaba9);
+        g.outline(x,y,w,21,0xff9eaba9);
         g.fill(x,y+19,x+w,y+20,0xff9eaba9);
         type.draw(g,KEY,key,x+(w-type.width(KEY,key))/2,y+15,TEXT);
     }
 
-    private void drawMaterials(GuiGraphics g,WorkbenchRecipe recipe) {
+    private void drawMaterials(GuiGraphicsExtractor g,WorkbenchRecipe recipe) {
         var inputs=recipe.inputs();
         int count=filtered.size(), first=layout.materialTop(count,inputs.size());
         int heading=layout.materialHeader(count,inputs.size());
@@ -478,7 +500,7 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         g.disableScissor();
         for(int row=0;row<inputs.size();row++){
             var input=inputs.get(row);var icon=materialIcons.get(row);int y=first+row*MATERIAL_ROW;
-            g.pose().pushPose();g.pose().translate(LEFT,y+5,0);g.pose().scale(1.25f,1.25f,1);g.renderItem(icon,0,0);g.pose().popPose();
+            g.pose().pushMatrix();g.pose().translate(LEFT,y+5);g.pose().scale(1.25f,1.25f);g.item(icon,0,0);g.pose().popMatrix();
             int have=availableMaterials[row];
             int need=input.count()*batches;
             String owned=minecraft.player.isCreative()?"∞":Integer.toString(have), required=" / "+need;
@@ -491,7 +513,7 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         }
     }
 
-    private void drawTime(GuiGraphics g) {
+    private void drawTime(GuiGraphicsExtractor g) {
         var r=selected<0?null:menu.recipes.get(selected);
         int y=layout.timeRule(filtered.size(),r==null?0:r.inputs().size());
         g.fill(LEFT,y,RIGHT,y+1,RULE);
@@ -505,37 +527,39 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         if(working&&total>0)g.fill(LEFT,y,LEFT+(RIGHT-LEFT)*done/total,y+2,ACCENT);
     }
 
-    private static void scrollBar(GuiGraphics g,int y,int h,int visible,int total,int offset){
+    private static void scrollBar(GuiGraphicsExtractor g,int y,int h,int visible,int total,int offset){
         if(total<=visible)return;
         int thumb=Math.max(6,h*visible/total), top=y+(h-thumb)*offset/(total-visible);
         g.fill(RIGHT-2,top,RIGHT,top+thumb,ACCENT);
     }
 
-    @Override protected void renderLabels(GuiGraphics g,int mx,int my) {}
-    @Override public void render(GuiGraphics g,int mx,int my,float dt){
+    @Override protected void extractLabels(GuiGraphicsExtractor g) {}
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx = g.mouseX(), my = g.mouseY();
+        float dt = g.partialTicks();
         if (view == null || !view.ready()) return;
-        super.render(g,mx,my,dt);renderTooltip(g,mx,my);
+        super.extractRenderState(g);
         if (!previewPressed && overOutput(mx,my)) {
-            g.renderTooltip(font,tr("take"),mx,my);
+            g.setTooltipForNextFrame(tr("take"),mx,my);
             return;
         }
         int x=layout.at(mx),y=layout.at(my);
         if(x<LEFT||x>=RIGHT)return;
         int row=(y-LIST_Y)/ROW;
         if(y>=LIST_Y && row<pageSize() && row+scroll<catalogSize()){
-            if (choosingPack) g.renderTooltip(font,rows.get(row).getMessage(),mx,my);
-            else g.renderTooltip(font,menu.results.get(filtered.get(row+scroll)),mx,my);
+            if (choosingPack) g.setTooltipForNextFrame(rows.get(row).getMessage(),mx,my);
+            else g.setTooltipForNextFrame(font,menu.results.get(filtered.get(row+scroll)),mx,my);
         }else if(packFilter.isMouseOver(mx,my)){
-            g.renderTooltip(font,packFilter.getMessage(),mx,my);
-        }else if(find.visible && find.isMouseOver(mx,my)){
-            g.renderTooltip(font,tr("search_hint"),mx,my);
-        }else if(filter.visible && filter.isMouseOver(mx,my)){
-            g.renderTooltip(font,tr("filter_hint"),mx,my);
+            g.setTooltipForNextFrame(packFilter.getMessage(),mx,my);
+        }else if(find.isVisible() && find.isMouseOver(mx,my)){
+            g.setTooltipForNextFrame(tr("search_hint"),mx,my);
+        }else if(filter.isVisible() && filter.isMouseOver(mx,my)){
+            g.setTooltipForNextFrame(tr("filter_hint"),mx,my);
         }else{
             int count=materialCount();
             int top=layout.materialTop(filtered.size(),count);
             if(y>=top && y<top+count*MATERIAL_ROW)
-                g.renderTooltip(font,menu.recipes.get(selected).inputs().get((y-top)/MATERIAL_ROW).display(),mx,my);
+                g.setTooltipForNextFrame(font,menu.recipes.get(selected).inputs().get((y-top)/MATERIAL_ROW).display(),mx,my);
         }
     }
 
@@ -557,75 +581,83 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
         if(inPreview(x,y)){view.zoom(dy);return true;}
         return super.mouseScrolled(x,y,dx,dy);
     }
-    @Override public boolean mouseClicked(double x,double y,int b){
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double x = event.x(), y = event.y();
+        int b = event.button();
         if (view == null || !view.ready()) return true;
-        if (b == 0 && find.visible && find.isMouseOver(x,y)) { showSearch(true); return true; }
-        if (b == 0 && closeSearch.visible && closeSearch.isMouseOver(x,y)) { showSearch(false); return true; }
-        if (b==1 && overOutput(x,y)) {
-            slotClicked(menu.getSlot(0),0,1,ClickType.PICKUP);
+        if (event.isLeftMouse() && find.isVisible() && find.isMouseOver(x,y)) { showSearch(true); return true; }
+        if (event.isLeftMouse() && closeSearch.isVisible() && closeSearch.isMouseOver(x,y)) { showSearch(false); return true; }
+        if (event.isRightMouse() && overOutput(x,y)) {
+            slotClicked(outputWidget,0,1,ContainerInput.PICKUP);
             return true;
         }
-        if(b==0 && (overOutput(x,y) || inPreview(x,y)) && menu.getCarried().isEmpty()){
+        if(event.isLeftMouse() && (overOutput(x,y) || inPreview(x,y)) && menu.getCarried().isEmpty()){
             previewPressed=true;
             pickupPressed=overOutput(x,y);
-            long now=net.minecraft.Util.getMillis();
+            long now=net.minecraft.util.Util.getMillis();
             if(!pickupPressed&&now-previewClick<250&&Math.hypot(x-clickX,y-clickY)<5){view.reset();previewClick=0;}
             else{previewClick=now;clickX=x;clickY=y;}
             return true;
         }
-        return super.mouseClicked(x,y,b);
+        return super.mouseClicked(event, doubleClick);
     }
-    @Override public boolean mouseDragged(double x,double y,int b,double dx,double dy){
+    @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double dx, double dy) {
+        double x = event.x(), y = event.y();
+        int b = event.button();
         if (view == null || !view.ready()) return true;
-        if (b == 0 && previewPressed) {
+        if (event.isLeftMouse() && previewPressed) {
             if (pickupPressed && Math.hypot(x-clickX,y-clickY)<=Math.max(2,px(5))) return true;
             pickupPressed=false;
             previewClick=0;
             view.drag(dx/layout.scale(),dy/layout.scale()*.5);
             return true;
         }
-        return super.mouseDragged(x,y,b,dx,dy);
+        return super.mouseDragged(event,dx,dy);
     }
-    @Override public boolean mouseReleased(double x,double y,int b) {
-        if (b==0 && previewPressed) {
+    @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) {
+        double x = event.x(), y = event.y();
+        int b = event.button();
+        if (event.isLeftMouse() && previewPressed) {
             boolean take=pickupPressed && Math.hypot(x-clickX,y-clickY)<=Math.max(2,px(5)) && overOutput(x,y);
             previewPressed=pickupPressed=false;
             if (take) collectOutput();
             return true;
         }
-        return super.mouseReleased(x,y,b);
+        return super.mouseReleased(event);
     }
-    @Override public boolean keyPressed(int key,int scan,int mods){
-        if ((view == null || !view.ready()) && key != GLFW.GLFW_KEY_ESCAPE) return true;
-        if(key==GLFW.GLFW_KEY_ESCAPE){
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int key = event.key();
+        if ((view == null || !view.ready()) && key != InputConstants.KEY_ESCAPE) return true;
+        if(key==InputConstants.KEY_ESCAPE){
             if(choosingPack){showPacks(false);return true;}
             if(searching){showSearch(false);return true;}
             if(inventoryOpen){inventoryOpen=false;layoutSlots();return true;}
         }
-        if(key==GLFW.GLFW_KEY_PAGE_UP || key==GLFW.GLFW_KEY_PAGE_DOWN){
-            movePage(key==GLFW.GLFW_KEY_PAGE_UP?-1:1);return true;
+        if(key==InputConstants.KEY_PAGEUP || key==InputConstants.KEY_PAGEDOWN){
+            movePage(key==InputConstants.KEY_PAGEUP?-1:1);return true;
         }
-        if (choosingPack) return super.keyPressed(key,scan,mods);
-        if (key == GLFW.GLFW_KEY_F && hasControlDown()) { showSearch(true);return true; }
-        if(searching&&search.isFocused())return search.keyPressed(key,scan,mods)||search.canConsumeInput();
-        if (key == GLFW.GLFW_KEY_SLASH) {
+        if (choosingPack) return super.keyPressed(event);
+        if (key == InputConstants.KEY_F && event.hasControlDown()) { showSearch(true);return true; }
+        if(searching&&search.isFocused())return search.keyPressed(event)||search.canConsumeInput();
+        if (key == InputConstants.KEY_SLASH) {
             skipSearchSlash = true;
             showSearch(true);
             return true;
         }
-        if(minecraft.options.keyInventory.matches(key,scan)){inventoryOpen=!inventoryOpen;layoutSlots();return true;}
-        if((key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER)
+        if(minecraft.options.keyInventory.matches(event)){inventoryOpen=!inventoryOpen;layoutSlots();return true;}
+        if((key==InputConstants.KEY_RETURN||key==InputConstants.KEY_NUMPADENTER)
                 &&(outputVisible||getFocused()==null||getFocused()==craft||rows.contains(getFocused()))){activate();return true;}
-        return super.keyPressed(key,scan,mods);
+        return super.keyPressed(event);
     }
-    @Override public boolean charTyped(char character, int modifiers) {
-        boolean openingSlash = skipSearchSlash && character == '/';
+    @Override public boolean charTyped(net.minecraft.client.input.CharacterEvent event) {
+        boolean openingSlash = skipSearchSlash && event.codepoint() == '/';
         skipSearchSlash = false;
-        return openingSlash || super.charTyped(character, modifiers);
+        return openingSlash || super.charTyped(event);
     }
-    @Override public boolean keyReleased(int key, int scan, int mods) {
-        if (key == GLFW.GLFW_KEY_SLASH) skipSearchSlash = false;
-        return super.keyReleased(key, scan, mods);
+    @Override public boolean keyReleased(net.minecraft.client.input.KeyEvent event) {
+        int key = event.key();
+        if (key == InputConstants.KEY_SLASH) skipSearchSlash = false;
+        return super.keyReleased(event);
     }
     @Override public void removed(){
         if (view != null) view.leave();

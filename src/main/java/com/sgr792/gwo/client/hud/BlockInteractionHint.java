@@ -10,7 +10,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.LeadItem;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.ButtonBlock;
@@ -28,7 +27,6 @@ import net.minecraft.world.level.block.DragonEggBlock;
 import net.minecraft.world.level.block.EnderChestBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
-import net.minecraft.world.level.block.FletchingTableBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.JigsawBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
@@ -36,7 +34,7 @@ import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.RedStoneOreBlock;
-import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.RepeaterBlock;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
@@ -50,10 +48,10 @@ import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.entity.npc.AbstractVillager;
-import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
+import net.minecraft.world.entity.vehicle.boat.Boat;
 import com.sgr792.gwo.mixin.EntityPassengerInvoker;
-import net.minecraft.world.entity.vehicle.Minecart;
+import net.minecraft.world.entity.vehicle.minecart.Minecart;
 import org.jetbrains.annotations.Nullable;
 
 final class BlockInteractionHint {
@@ -123,24 +121,24 @@ final class BlockInteractionHint {
             return bell.isProperHit(state, hit.getDirection(), hit.getLocation().y - pos.getY());
         }
         if (block instanceof ChiseledBookShelfBlock shelf) {
-            var slot = shelf.getHitSlot(hit, state);
+            var slot = shelf.getHitSlot(hit, state.getValue(ChiseledBookShelfBlock.FACING));
             return slot.isPresent() && state.getValue(ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES.get(slot.getAsInt()));
         }
         if (block instanceof SignBlock sign) {
             if (!(level.getBlockEntity(pos) instanceof SignBlockEntity entity)) return false;
-            boolean front = entity.isFacingFrontText(player);
-            return entity.getText(front).hasAnyClickCommands(player)
+            var slot = entity.getSlotPlayerIsFacing(player);
+            return entity.getText(slot).hasAnyClickCommands(player.isTextFilteringEnabled())
                     || (!entity.isWaxed() && player.mayBuild() && !sign.otherPlayerIsEditingSign(player, entity)
-                    && sign.hasEditableText(player, entity, front));
+                    && entity.getText(slot).hasEditableText(player.isTextFilteringEnabled()));
         }
         if (block instanceof RepeaterBlock || block instanceof ComparatorBlock || block instanceof DaylightDetectorBlock) {
             return player.mayBuild();
         }
-        if (block instanceof RedStoneWireBlock wire) {
+        if (block instanceof RedstoneWireBlock wire) {
             if (!player.mayBuild()) return false;
-            boolean cross = RedStoneWireBlock.isCross(state);
-            if (!cross && !RedStoneWireBlock.isDot(state)) return false;
-            var next = (cross ? wire.defaultBlockState() : wire.crossState).setValue(RedStoneWireBlock.POWER, state.getValue(RedStoneWireBlock.POWER));
+            boolean cross = RedstoneWireBlock.isCross(state);
+            if (!cross && !RedstoneWireBlock.isDot(state)) return false;
+            var next = (cross ? wire.defaultBlockState() : wire.crossState).setValue(RedstoneWireBlock.POWER, state.getValue(RedstoneWireBlock.POWER));
             return wire.getConnectionState(level, next, pos) != state;
         }
         if (block instanceof RedStoneOreBlock) return !state.getValue(RedStoneOreBlock.LIT);
@@ -154,13 +152,13 @@ final class BlockInteractionHint {
             int charges = state.getValue(RespawnAnchorBlock.CHARGE);
             return charges > 0 && (charges == RespawnAnchorBlock.MAX_CHARGES || !player.getOffhandItem().is(Items.GLOWSTONE));
         }
-        if (block instanceof FenceBlock) return !LeadItem.leashableInArea(level, pos, mob -> mob.getLeashHolder() == player).isEmpty();
+        if (block instanceof FenceBlock) return !net.minecraft.world.entity.Leashable.leashableInArea(level, net.minecraft.world.phys.Vec3.atCenterOf(pos), mob -> mob.getLeashHolder() == player).isEmpty();
         if (block instanceof CommandBlock || block instanceof StructureBlock || block instanceof JigsawBlock || block instanceof LightBlock) {
             return player.canUseGameMasterBlocks();
         }
         if (block instanceof WorkbenchBlock) return level.getBlockEntity(WorkbenchBlock.origin(pos, state)) instanceof WorkbenchEntity;
         // The fletching table inherits a crafting menu provider but passes normal use.
-        if (block instanceof FletchingTableBlock) return false;
+        if (block == net.minecraft.world.level.block.Blocks.FLETCHING_TABLE) return false;
         return block instanceof BedBlock || block instanceof LeverBlock || block instanceof FenceGateBlock
                 || block instanceof NoteBlock || block instanceof DragonEggBlock || block instanceof DecoratedPotBlock
                 || state.getMenuProvider(level, pos) != null;

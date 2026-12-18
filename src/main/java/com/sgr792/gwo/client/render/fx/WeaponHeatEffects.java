@@ -4,7 +4,7 @@ import com.sgr792.gwo.client.render.context.GunRenderContext;
 import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.item.GunData;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import java.util.LinkedHashMap;
 import java.util.UUID;
@@ -14,10 +14,10 @@ public final class WeaponHeatEffects {
     private record Key(UUID owner, String gun) {}
     private static final LinkedHashMap<Key, WeaponHeatState> STATES = new LinkedHashMap<>(16, .75F, true);
     private static Object level;
-    private static ResourceLocation texture;
+    private static Identifier texture;
     private static float multiplier = 1F;
     private static float redShift;
-    private static java.util.Set<ResourceLocation> surfaceTextures = java.util.Set.of();
+    private static java.util.Set<Identifier> surfaceTextures = java.util.Set.of();
     private WeaponHeatEffects() {}
     private static double time(float partial) {
         var mc = Minecraft.getInstance();
@@ -62,10 +62,10 @@ public final class WeaponHeatEffects {
         }
         return () -> { texture = previousTexture; multiplier = previousMultiplier; surfaceTextures = previousSurfaces; redShift = previousShift; };
     }
-    public static float redShift(ResourceLocation emissive) {
+    public static float redShift(Identifier emissive) {
         return emissive != null && (emissive.equals(texture) || surfaceTextures.contains(emissive)) ? redShift : 0F;
     }
-    public static float emission(ResourceLocation emissive) {
+    public static float emission(Identifier emissive) {
         return emissive != null && (emissive.equals(texture) || surfaceTextures.contains(emissive)) ? multiplier : 1F;
     }
     public interface Scope extends AutoCloseable { @Override void close(); }

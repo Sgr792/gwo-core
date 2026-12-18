@@ -8,7 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public final class ModuleAttachmentRules {
     private ModuleAttachmentRules() {
@@ -22,7 +22,7 @@ public final class ModuleAttachmentRules {
         return fixed.isBlank() || fixed.equals(child.id());
     }
 
-    public static Result validate(ResourceLocation contentId, GunDefinition definition, ListTag modules) {
+    public static Result validate(Identifier contentId, GunDefinition definition, ListTag modules) {
         if (contentId == null) return Result.fail("missing content id");
         if (definition == null) return Result.fail("missing gun definition");
         List<ModuleTree.Unit> units = ModuleTree.read(modules);

@@ -10,7 +10,6 @@ import com.sgr792.gwo.item.GunData;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class GunAnimationCommandDispatcher {
     private static final String KEEP_SOUND_TAIL = "keep_tail";
@@ -93,7 +92,7 @@ public final class GunAnimationCommandDispatcher {
                 ? "animation_tail:" + command.sound()
                 : "animation:" + command.sound();
         GwoSounds.playThrottled(1.0F, 1.0F, minecraft.player, command.sound(), channel, 75L);
-        PacketDistributor.sendToServer(new ModPayloads.PlaySoundPayload(
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ModPayloads.PlaySoundPayload(
                 GunData.identityId(stack), command.sound().toString()));
     }
 }

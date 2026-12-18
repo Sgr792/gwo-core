@@ -22,7 +22,7 @@ import com.sgr792.gwo.network.ModPayloads;
 import com.sgr792.gwo.sound.GwoSounds;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -40,13 +40,13 @@ public final class ContentGunModule extends Gun {
     private final Map<ShotKey, ShotResult> lastShotResults = new HashMap<>();
 
     public ContentGunModule() {
-        super(ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "content_gun"));
+        super(Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "content_gun"));
     }
 
     @Override
     public void appendHoverText(ItemStack stack, net.minecraft.world.item.Item.TooltipContext context,
                                 List<Component> tooltip, TooltipFlag flag) {
-        ResourceLocation id = contentId(stack);
+        Identifier id = contentId(stack);
         if (id == null) {
             tooltip.add(Component.translatable("tooltip.gwo.unconfigured").withStyle(ChatFormatting.RED));
             return;
@@ -55,7 +55,7 @@ public final class ContentGunModule extends Gun {
     }
 
     @Override
-    public void serverInitData(ItemStack stack, ResourceLocation contentId, GunDefinition definition) {
+    public void serverInitData(ItemStack stack, Identifier contentId, GunDefinition definition) {
         GunData.initialize(stack, contentId, definition);
     }
 
@@ -79,7 +79,7 @@ public final class ContentGunModule extends Gun {
     }
 
     public void reload(ItemStack stack, ServerPlayer player, long actionRemainingMs) {
-        ResourceLocation contentId = contentId(stack);
+        Identifier contentId = contentId(stack);
         if (contentId == null || WeaponContentRegistry.firearm(contentId) == null) {
             return;
         }
@@ -88,7 +88,7 @@ public final class ContentGunModule extends Gun {
             return;
         }
         GunDefinition definition = definition(stack);
-        ResourceLocation reloadAmmoId = GunAmmoResolver.reloadAmmo(stack, definition);
+        Identifier reloadAmmoId = GunAmmoResolver.reloadAmmo(stack, definition);
         int reserveAmmo = GunPlayerModePolicy.matchingAmmoCount(player, reloadAmmoId);
         boolean changingType = GunAmmoResolver.ammoChangePending(stack, definition);
         AmmoRefitTransaction.Plan exchangePlan = AmmoRefitTransaction.plan(
@@ -227,9 +227,9 @@ public final class ContentGunModule extends Gun {
             return false;
         }
 
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         int totalBeforeShot = getAmmoLeft(stack);
-        ResourceLocation loadedAmmoId = GunData.loadedAmmoType(stack);
+        Identifier loadedAmmoId = GunData.loadedAmmoType(stack);
         if (NeoForge.EVENT_BUS.post(new GunShootEvent.Pre(player, stack, fireEventId,
                 loadedAmmoId, totalBeforeShot, aiming, charge)).isCanceled()) return false;
         AmmoDefinition ammoDefinition = AmmoContentRegistry.get(loadedAmmoId);
@@ -321,9 +321,9 @@ public final class ContentGunModule extends Gun {
         return definition == null ? getFireMode(stack) : GunData.cycleMode(stack, definition);
     }
 
-    public static ResourceLocation fireSound(ItemStack stack, GunDefinition definition,
+    public static Identifier fireSound(ItemStack stack, GunDefinition definition,
                                              boolean lastRound, boolean aiming) {
-        ResourceLocation override = null;
+        Identifier override = null;
         FireMode mode = GunData.mode(stack);
         boolean automatic = mode == FireMode.AUTO || mode == FireMode.BURST;
         if (lastRound && aiming) {
@@ -348,13 +348,13 @@ public final class ContentGunModule extends Gun {
         return override == null ? definition.soundEvents().fire(lastRound, aiming, automatic) : override;
     }
 
-    public static ResourceLocation fireInterruptSound(ItemStack stack, GunDefinition definition) {
-        ResourceLocation override = soundOverride(stack, definition, "fire_interrupt_sound");
+    public static Identifier fireInterruptSound(ItemStack stack, GunDefinition definition) {
+        Identifier override = soundOverride(stack, definition, "fire_interrupt_sound");
         return override == null ? definition.soundEvents().fireInterrupt() : override;
     }
 
-    private static ResourceLocation dryFireSound(ItemStack stack, GunDefinition definition, boolean aiming) {
-        ResourceLocation override = aiming
+    private static Identifier dryFireSound(ItemStack stack, GunDefinition definition, boolean aiming) {
+        Identifier override = aiming
                 ? soundOverride(stack, definition, "dry_fire_ads_sound")
                 : null;
         if (override == null) {
@@ -363,14 +363,14 @@ public final class ContentGunModule extends Gun {
         return override == null ? definition.soundEvents().dryFire(aiming) : override;
     }
 
-    private static ResourceLocation soundOverride(ItemStack stack, GunDefinition definition, String key) {
+    private static Identifier soundOverride(ItemStack stack, GunDefinition definition, String key) {
         if (definition == null || key == null) return null;
         for (var unit : ModuleTree.read(GunData.modulesTag(stack))) {
             GunDefinition.ModuleDefinition module = definition.moduleTree().modules().get(unit.moduleId());
             if (module == null) continue;
             String value = module.states().get(key);
             if (value == null || value.isBlank()) continue;
-            ResourceLocation sound = ResourceLocation.tryParse(value);
+            Identifier sound = Identifier.tryParse(value);
             if (sound != null) return sound;
         }
         return null;

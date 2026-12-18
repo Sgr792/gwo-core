@@ -2,11 +2,8 @@ package com.sgr792.gwo.client.render.delayed;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-@OnlyIn(Dist.CLIENT)
 public enum Stage {
     HIGHEST,
     HIGH,

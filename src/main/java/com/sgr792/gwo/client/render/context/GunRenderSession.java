@@ -7,7 +7,7 @@ import com.sgr792.gwo.client.jme.JmeBonePoseSampler;
 import com.sgr792.gwo.client.runtime.ClientModuleTreeCache;
 import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.modular.ModuleTree;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 
@@ -20,7 +20,7 @@ import org.joml.Matrix4f;
 public record GunRenderSession(
         ItemStack stack,
         GunDefinition definition,
-        ResourceLocation texture,
+        Identifier texture,
         GltfModelCache.BakedGltfModel model,
         GunAnimationCache.AnimationSet animationSet,
         FirstPersonRenderContext firstPersonContext,
@@ -35,7 +35,7 @@ public record GunRenderSession(
 
     public static GunRenderSession of(ItemStack stack,
                                       GunDefinition definition,
-                                      ResourceLocation texture,
+                                      Identifier texture,
                                       GltfModelCache.BakedGltfModel model,
                                       GunAnimationCache.AnimationSet animationSet,
                                       FirstPersonRenderContext firstPersonContext,

@@ -26,7 +26,7 @@ public final class TrainingDummyItem extends Item {
         dummy.configure(DummySettings.read(stack));
         Vec3 feet = Vec3.atBottomCenterOf(pos);
         float yaw = context.getHorizontalDirection().getOpposite().toYRot();
-        dummy.moveTo(feet.x, feet.y, feet.z, yaw, 0);
+        dummy.snapTo(feet.x, feet.y, feet.z, yaw, 0);
         dummy.setYHeadRot(yaw);
         dummy.setYBodyRot(yaw);
         if (!server.noCollision(dummy, dummy.getBoundingBox()) || !server.isUnobstructed(dummy)
@@ -36,10 +36,11 @@ public final class TrainingDummyItem extends Item {
         return InteractionResult.CONSUME;
     }
 
-    @Override public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-        super.appendHoverText(stack, context, lines, flag);
-        lines.add(Component.translatable("item.gwo.training_dummy.settings"));
-        lines.add(Component.translatable("item.gwo.training_dummy.health"));
-        lines.add(Component.translatable("item.gwo.training_dummy.equipment"));
+    @Override public void appendHoverText(ItemStack stack, TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display,
+            java.util.function.Consumer<Component> lines, TooltipFlag flag) {
+        super.appendHoverText(stack, context, display, lines, flag);
+        lines.accept(Component.translatable("item.gwo.training_dummy.settings"));
+        lines.accept(Component.translatable("item.gwo.training_dummy.health"));
+        lines.accept(Component.translatable("item.gwo.training_dummy.equipment"));
     }
 }

@@ -91,7 +91,7 @@ public final class RecoilCameraHandler {
     public void onBobbingView(PoseStack poseStack) {
         RecoilHandler.INSTANCE.sampleCameraShake(visualKick);
         if (visualKick.lengthSquared() != 0.0F) {
-            poseStack.mulPose(visualRotation.rotationXYZ(visualKick.x, visualKick.y, visualKick.z));
+            poseStack.rotate(visualRotation.rotationXYZ(visualKick.x, visualKick.y, visualKick.z));
         }
     }
 

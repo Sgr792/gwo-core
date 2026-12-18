@@ -16,8 +16,11 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.ServerExplosion;
+import net.minecraft.util.random.WeightedList;
+import java.util.Optional;
 import net.minecraft.world.level.EntityBasedExplosionDamageCalculator;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -46,32 +49,31 @@ public final class GrenadeImpactExplosion {
         float power = damage.radius() * .5F;
         var particles = new GrenadeBlastOptions(power);
         var interaction = !settings.damageBlocks() ? Explosion.BlockInteraction.KEEP
-                : level.getGameRules().getBoolean(GameRules.RULE_TNT_EXPLOSION_DROP_DECAY)
+                : level.getGameRules().get(GameRules.TNT_EXPLOSION_DROP_DECAY)
                     ? Explosion.BlockInteraction.DESTROY_WITH_DECAY : Explosion.BlockInteraction.DESTROY;
-        var explosion = new ConfiguredExplosion(level, projectile, source, power, interaction, particles);
+        var explosion = new ConfiguredExplosion(level, projectile, source, power, interaction);
         if (EventHooks.onExplosionStart(level, explosion)) return;
         // Vanilla computes block effects, the modifiable victim list and knockback exactly once.
-        // Health is handled below, before finalizeExplosion can remove occluding blocks.
-        explosion.explode();
-        var visited = Collections.newSetFromMap(new IdentityHashMap<Entity, Boolean>());
-        for (Entity part : source.targets) {
-            Entity target = part instanceof net.neoforged.neoforge.entity.PartEntity<?> child ? child.getParent() : part;
-            if (!visited.add(target) || target == projectile || target.ignoreExplosion(explosion)) continue;
-            Vec3 point = nearestPoint(target, explosion.center());
-            double distance = point.distanceTo(explosion.center());
-            boolean direct = target == directTarget;
-            float blastDamage = damage.damageAt(distance, Explosion.getSeenPercent(explosion.center(), target));
-            float total = blastDamage + (direct ? directDamage * damage.directHitMultiplier() : 0);
-            if (total > 0) applyDamage(projectile, source, target,
-                    direct && hitPart != null ? hitPart : part, total, direct ? projectile.position() : point);
-        }
-        explosion.finalizeExplosion(false);
-        if (!explosion.interactsWithBlocks()) explosion.clearToBlow();
+        // 26.4 now destroys blocks inside explode(). Finish health before that phase.
+        explosion.beforeBlocks = () -> {
+            var visited = Collections.newSetFromMap(new IdentityHashMap<Entity, Boolean>());
+            for (Entity part : source.targets) {
+                Entity target = part instanceof net.neoforged.neoforge.entity.PartEntity<?> child ? child.getParent() : part;
+                if (!visited.add(target) || target == projectile || target.ignoreExplosion(explosion)) continue;
+                Vec3 point = nearestPoint(target, explosion.center());
+                double distance = point.distanceTo(explosion.center());
+                boolean direct = target == directTarget;
+                float blastDamage = damage.damageAt(distance, ServerExplosion.getSeenPercent(explosion.center(), target));
+                float total = blastDamage + (direct ? directDamage * damage.directHitMultiplier() : 0);
+                if (total > 0) applyDamage(projectile, source, target,
+                        direct && hitPart != null ? hitPart : part, total, direct ? projectile.position() : point);
+            }
+        };
+        int blocks = explosion.explode();
         for (ServerPlayer player : level.players()) {
             if (player.distanceToSqr(projectile.position()) < 4096) {
-                player.connection.send(new ClientboundExplodePacket(projectile.getX(), projectile.getY(), projectile.getZ(),
-                        power, explosion.getToBlow(), explosion.getHitPlayers().get(player), interaction,
-                        particles, particles, SoundEvents.GENERIC_EXPLODE));
+                player.connection.send(new ClientboundExplodePacket(explosion.center(), power, blocks,
+                        Optional.of(particles), Optional.of(SoundEvents.GENERIC_EXPLODE), WeightedList.of()));
             }
         }
     }
@@ -115,7 +117,7 @@ public final class GrenadeImpactExplosion {
         source.activeTarget = target;
         source.absorption = null;
         try {
-            hurt = part.hurt(source, event.getDamage());
+            hurt = part.hurtServer((ServerLevel) projectile.level(), source, event.getDamage());
         } finally {
             source.activeTarget = null;
         }
@@ -135,7 +137,8 @@ public final class GrenadeImpactExplosion {
     private static int armorPieces(LivingEntity target) {
         if (target == null) return 0;
         int count = 0;
-        for (var item : target.getArmorSlots()) if (!item.isEmpty()) count++;
+        for (var slot : net.minecraft.world.entity.EquipmentSlot.values())
+            if (slot.isArmor() && !target.getItemBySlot(slot).isEmpty()) count++;
         return count;
     }
 
@@ -146,15 +149,23 @@ public final class GrenadeImpactExplosion {
         BlastSource(DamageSource original) { super(original.typeHolder(), original.getDirectEntity(), original.getEntity()); }
     }
 
-    private static final class ConfiguredExplosion extends Explosion {
+    private static final class ConfiguredExplosion extends ServerExplosion {
+        private Runnable beforeBlocks;
         private final BlastSource source;
         ConfiguredExplosion(ServerLevel level, BulletEntity projectile, BlastSource source, float power,
-                            BlockInteraction interaction, GrenadeBlastOptions particles) {
+                            BlockInteraction interaction) {
             super(level, projectile, source, new EntityBasedExplosionDamageCalculator(projectile) {
                 @Override public boolean shouldDamageEntity(Explosion blast, Entity target) { return false; }
-            }, projectile.getX(), projectile.getY(), projectile.getZ(), power, false, interaction,
-                    particles, particles, SoundEvents.GENERIC_EXPLODE);
+            }, projectile.position(), power, false, interaction);
             this.source = source;
+        }
+    }
+
+    public static void afterKnockback(ServerExplosion explosion) {
+        if (explosion instanceof ConfiguredExplosion blast && blast.beforeBlocks != null) {
+            Runnable callback = blast.beforeBlocks;
+            blast.beforeBlocks = null;
+            callback.run();
         }
     }
 
@@ -171,7 +182,7 @@ public final class GrenadeImpactExplosion {
         level.explode(projectile, level.damageSources().explosion(projectile, owner), null,
                 projectile.getX(), projectile.getY(), projectile.getZ(), settings.power(), false,
                 settings.damageBlocks() ? Level.ExplosionInteraction.TNT : Level.ExplosionInteraction.NONE,
-                particles, particles, SoundEvents.GENERIC_EXPLODE);
+                particles, particles, WeightedList.of(), SoundEvents.GENERIC_EXPLODE);
         if (owner instanceof ServerPlayer player) {
             before.forEach((target, health) -> {
                 if (target == owner || target.getHealth() + target.getAbsorptionAmount() >= health) return;

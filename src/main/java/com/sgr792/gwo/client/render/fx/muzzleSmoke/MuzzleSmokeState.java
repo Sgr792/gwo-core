@@ -8,8 +8,8 @@ import java.util.Deque;
 import java.util.Iterator;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.resources.ResourceLocation;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -19,8 +19,8 @@ import org.joml.Vector3f;
 /** Bounded, independent shot particles, detached from the muzzle into world space. */
 public final class MuzzleSmokeState {
     private static final float MIN_DIRECTION_SQUARED = 1.0E-8F;
-    private static final ResourceLocation FALLBACK_TEXTURE =
-            ResourceLocation.fromNamespaceAndPath("gwo", "textures/fx/muzzle_smoke/common_0.png");
+    private static final Identifier FALLBACK_TEXTURE =
+            Identifier.fromNamespaceAndPath("gwo", "textures/fx/muzzle_smoke/common_0.png");
     private final Deque<SmokeParticle> particles = new ArrayDeque<>();
     private final Vector3f renderPosition = new Vector3f();
     private final Quaternionf inverseCameraRotation = new Quaternionf();
@@ -33,7 +33,7 @@ public final class MuzzleSmokeState {
                 || !settings.smokeEnabled() || settings.smokeParticles() <= 0
                 || settings.smokeAlpha() <= 0.0F) return;
         var visual = settings.visual();
-        int limit = Mth.clamp(visual.smokeMaxParticlesFirstPerson(), 1, 32);
+        int limit = Math.clamp(visual.smokeMaxParticlesFirstPerson(), 1, 32);
         int count = Math.min(limit, settings.smokeParticles());
         EmitterFrame emitter = EmitterFrame.capture(muzzlePose);
         int shotSeed = seed(shotTime, ++shotSequence);
@@ -54,7 +54,7 @@ public final class MuzzleSmokeState {
         shotSequence = 0;
     }
 
-    public void render(MultiBufferSource buffers, long now, float alphaMultiplier, int packedLight) {
+    public void render(GwoGeometryBatch buffers, long now, float alphaMultiplier, int packedLight) {
         if (buffers == null || alphaMultiplier <= 0.0F) return;
         Camera camera = camera();
         for (Iterator<SmokeParticle> iterator = particles.iterator(); iterator.hasNext();) {
@@ -66,7 +66,7 @@ public final class MuzzleSmokeState {
             if (alpha <= 0.001F) continue;
             Vector3f position = particle.position(now, renderPosition);
             if (particle.worldSpace && camera != null) {
-                Vec3 cameraPosition = camera.getPosition();
+                Vec3 cameraPosition = camera.position();
                 position.sub((float) cameraPosition.x, (float) cameraPosition.y, (float) cameraPosition.z)
                         .rotate(inverseCameraRotation.set(camera.rotation()).conjugate());
             }
@@ -95,7 +95,7 @@ public final class MuzzleSmokeState {
         float u2 = (cell % atlas.columns + 1.0F - inset) / atlas.columns;
         float v1 = (cell / atlas.columns + inset) / atlas.rows;
         float v2 = (cell / atlas.columns + 1.0F - inset) / atlas.rows;
-        float a = Mth.clamp(alpha, 0, 1);
+        float a = Math.clamp(alpha, 0, 1);
         out.addVertex(particleMatrix, -.5F, .5F, 0).setColor(.86F, .87F, .88F, a).setUv(u1, v1).setLight(light);
         out.addVertex(particleMatrix, .5F, .5F, 0).setColor(.86F, .87F, .88F, a).setUv(u2, v1).setLight(light);
         out.addVertex(particleMatrix, .5F, -.5F, 0).setColor(.86F, .87F, .88F, a).setUv(u2, v2).setLight(light);
@@ -103,9 +103,9 @@ public final class MuzzleSmokeState {
     }
 
     static float alphaEnvelope(float progress) {
-        float p = Mth.clamp(progress, 0, 1);
+        float p = Math.clamp(progress, 0, 1);
         // Immediate gas impulse, with no wait/fade-in hiding a fast shot.
-        return 1.0F - smoothstep(Mth.clamp(p / 0.9F, 0, 1));
+        return 1.0F - smoothstep(Math.clamp(p / 0.9F, 0, 1));
     }
 
     static void localEmitterBasis(Matrix4f pose, Vector3f forward, Vector3f right, Vector3f up) {
@@ -123,7 +123,7 @@ public final class MuzzleSmokeState {
     private static Camera camera() {
         Minecraft minecraft = Minecraft.getInstance();
         return minecraft == null || minecraft.gameRenderer == null ? null
-                : minecraft.gameRenderer.getMainCamera();
+                : minecraft.gameRenderer.mainCamera();
     }
 
     private static void normalize(Vector3f value, float x, float y, float z) {
@@ -144,7 +144,7 @@ public final class MuzzleSmokeState {
             forward.rotate(rotation).normalize();
             right.rotate(rotation).normalize();
             up.rotate(rotation).normalize();
-            Vec3 pos = camera.getPosition();
+            Vec3 pos = camera.position();
             origin.add((float) pos.x, (float) pos.y, (float) pos.z);
             return new EmitterFrame(origin, forward, right, up, true);
         }
@@ -154,11 +154,11 @@ public final class MuzzleSmokeState {
         private static Atlas forShot(GunDefinition.MuzzleVisualSettings visual, int seed) {
             if (visual.smokePuffTexture() == null) return new Atlas(4, 4, 4, (seed & 3) * 4);
             int columns = Math.max(1, visual.smokePuffColumns()), rows = Math.max(1, visual.smokePuffRows());
-            return new Atlas(columns, rows, Mth.clamp(visual.smokePuffFrames(), 1, columns * rows), 0);
+            return new Atlas(columns, rows, Math.clamp(visual.smokePuffFrames(), 1, columns * rows), 0);
         }
     }
 
-    record SmokeParticle(long born, int lifeMs, ResourceLocation texture, Atlas atlas,
+    record SmokeParticle(long born, int lifeMs, Identifier texture, Atlas atlas,
                          Vector3f origin, Vector3f velocity, boolean worldSpace,
                          float drag, float buoyancy, float startScale, float endScale,
                          float baseAlpha, float rotation, float rotationSpeed) {
@@ -180,7 +180,7 @@ public final class MuzzleSmokeState {
                     * (.8F + unit(seed, 17) * .4F);
             int life = Math.max(1, Math.round(visual.smokePuffDurationMs()
                     * (.5F + unit(seed, 19) * .5F)));
-            ResourceLocation texture = visual.smokePuffTexture() == null
+            Identifier texture = visual.smokePuffTexture() == null
                     ? FALLBACK_TEXTURE : visual.smokePuffTexture();
             return new SmokeParticle(born, life, texture, Atlas.forShot(visual, seed),
                     origin, velocity, emitter.worldSpace, visual.smokeDrag(),
@@ -190,7 +190,7 @@ public final class MuzzleSmokeState {
         }
 
         boolean alive(long now) { return now < born + lifeMs; }
-        float progress(long now) { return Mth.clamp((now - born) / (float) lifeMs, 0, 1); }
+        float progress(long now) { return Math.clamp((now - born) / (float) lifeMs, 0, 1); }
         float ageSeconds(long now) { return Math.max(0L, now - born) / 1000.0F; }
         Vector3f position(long now, Vector3f result) {
             float seconds = ageSeconds(now);

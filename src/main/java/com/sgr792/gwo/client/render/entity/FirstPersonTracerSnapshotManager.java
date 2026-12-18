@@ -37,7 +37,7 @@ public final class FirstPersonTracerSnapshotManager {
             iterator.next();
             iterator.remove();
         }
-        Camera camera = minecraft.gameRenderer.getMainCamera();
+        Camera camera = minecraft.gameRenderer.mainCamera();
         Quaternionf shotCameraRotation = new Quaternionf(camera.rotation());
         Vec3 selectedMuzzle = muzzleCameraSpace == null
                 ? DEFAULT_MUZZLE_CAMERA_SPACE : muzzleCameraSpace;

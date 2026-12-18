@@ -8,7 +8,7 @@ import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public record GunDefinition(
         Component displayName,
@@ -33,20 +33,20 @@ public record GunDefinition(
         int chargeMaxTicks,
         float chargeDamageBonus,
         List<FireMode> fireModes,
-        ResourceLocation gltfModel,
-        List<ResourceLocation> animationSources,
-        ResourceLocation gltfTexture,
-        ResourceLocation gltfNormalTexture,
-        ResourceLocation gltfSpecularTexture,
-        ResourceLocation gltfRoughnessTexture,
-        ResourceLocation gltfMetallicTexture,
-        ResourceLocation gltfEmissiveTexture,
+        Identifier gltfModel,
+        List<Identifier> animationSources,
+        Identifier gltfTexture,
+        Identifier gltfNormalTexture,
+        Identifier gltfSpecularTexture,
+        Identifier gltfRoughnessTexture,
+        Identifier gltfMetallicTexture,
+        Identifier gltfEmissiveTexture,
         float gltfSpecularStrength,
         float gltfRoughnessValue,
         float gltfMetallicValue,
         float gltfEmissiveStrength,
-        ResourceLocation iconTexture,
-        ResourceLocation hudWeaponIcon,
+        Identifier iconTexture,
+        Identifier hudWeaponIcon,
         SoundEventSettings soundEvents,
         Map<String, String> animationClips,
         Map<String, String> animationEvents,
@@ -140,11 +140,11 @@ public record GunDefinition(
         }
     }
 
-    public record TransformationSettings(ResourceLocation target, String state, int durationMs, String displayRoot) {
+    public record TransformationSettings(Identifier target, String state, int durationMs, String displayRoot) {
         static TransformationSettings parse(JsonObject json) {
             if (!json.has("transformation")) return null;
             JsonObject value = json.getAsJsonObject("transformation");
-            ResourceLocation target = ResourceLocation.parse(requiredString(value, "target"));
+            Identifier target = Identifier.parse(requiredString(value, "target"));
             String state = requiredString(value, "state");
             if (state.isBlank()) throw new IllegalArgumentException("transformation.state cannot be blank");
             return new TransformationSettings(target, state, integer(value, "duration_ms", 1400, 100, 10000),
@@ -195,53 +195,53 @@ public record GunDefinition(
                                         float maxRenderDistance, boolean castShadow) {}
     public record ThirdPersonArmPose(float[] loweredRotation, float[] raisedRotation) {}
     public record ThirdPersonGunPose(DisplayTransform lowered, DisplayTransform raised) {}
-    public record SoundEventSettings(ResourceLocation fire, ResourceLocation fireAds,
-                                     ResourceLocation fireAuto, ResourceLocation fireAutoAds,
-                                     ResourceLocation fireLast, ResourceLocation fireLastAds,
-                                     ResourceLocation fireInterrupt, ResourceLocation dryFire,
-                                     ResourceLocation dryFireAds,
-                                     Map<ResourceLocation, ResourceLocation> remoteOverrides) {
-        public SoundEventSettings(ResourceLocation fire, ResourceLocation fireAds,
-                                  ResourceLocation fireAuto, ResourceLocation fireAutoAds,
-                                  ResourceLocation fireLast, ResourceLocation fireLastAds,
-                                  ResourceLocation fireInterrupt, ResourceLocation dryFire,
-                                  ResourceLocation dryFireAds) {
+    public record SoundEventSettings(Identifier fire, Identifier fireAds,
+                                     Identifier fireAuto, Identifier fireAutoAds,
+                                     Identifier fireLast, Identifier fireLastAds,
+                                     Identifier fireInterrupt, Identifier dryFire,
+                                     Identifier dryFireAds,
+                                     Map<Identifier, Identifier> remoteOverrides) {
+        public SoundEventSettings(Identifier fire, Identifier fireAds,
+                                  Identifier fireAuto, Identifier fireAutoAds,
+                                  Identifier fireLast, Identifier fireLastAds,
+                                  Identifier fireInterrupt, Identifier dryFire,
+                                  Identifier dryFireAds) {
             this(fire, fireAds, fireAuto, fireAutoAds, fireLast, fireLastAds,
                     fireInterrupt, dryFire, dryFireAds, Map.of());
         }
 
-        public ResourceLocation remote(ResourceLocation local) {
+        public Identifier remote(Identifier local) {
             return local == null ? null : remoteOverrides.getOrDefault(local, local);
         }
-        public SoundEventSettings(ResourceLocation fire, ResourceLocation fireAds,
-                                  ResourceLocation fireAuto, ResourceLocation fireAutoAds,
-                                  ResourceLocation fireLast, ResourceLocation fireLastAds,
-                                  ResourceLocation fireInterrupt, ResourceLocation dryFire) {
+        public SoundEventSettings(Identifier fire, Identifier fireAds,
+                                  Identifier fireAuto, Identifier fireAutoAds,
+                                  Identifier fireLast, Identifier fireLastAds,
+                                  Identifier fireInterrupt, Identifier dryFire) {
             this(fire, fireAds, fireAuto, fireAutoAds, fireLast, fireLastAds,
                     fireInterrupt, dryFire, null);
         }
 
-        public SoundEventSettings(ResourceLocation fire, ResourceLocation fireAds,
-                                   ResourceLocation fireLast, ResourceLocation fireLastAds,
-                                   ResourceLocation fireInterrupt, ResourceLocation dryFire) {
+        public SoundEventSettings(Identifier fire, Identifier fireAds,
+                                   Identifier fireLast, Identifier fireLastAds,
+                                   Identifier fireInterrupt, Identifier dryFire) {
             this(fire, fireAds, null, null, fireLast, fireLastAds, fireInterrupt, dryFire, null);
         }
 
-        public SoundEventSettings(ResourceLocation fire, ResourceLocation fireAds,
-                                   ResourceLocation fireLast, ResourceLocation fireLastAds,
-                                   ResourceLocation dryFire) {
+        public SoundEventSettings(Identifier fire, Identifier fireAds,
+                                   Identifier fireLast, Identifier fireLastAds,
+                                   Identifier dryFire) {
             this(fire, fireAds, null, null, fireLast, fireLastAds, null, dryFire, null);
         }
 
-        public ResourceLocation dryFire(boolean aiming) {
+        public Identifier dryFire(boolean aiming) {
             return aiming && dryFireAds != null ? dryFireAds : dryFire;
         }
 
-        public ResourceLocation fire(boolean lastRound, boolean aiming) {
+        public Identifier fire(boolean lastRound, boolean aiming) {
             return fire(lastRound, aiming, false);
         }
 
-        public ResourceLocation fire(boolean lastRound, boolean aiming, boolean automatic) {
+        public Identifier fire(boolean lastRound, boolean aiming, boolean automatic) {
             if (lastRound) {
                 if (aiming && fireLastAds != null) return fireLastAds;
                 return fireLast == null ? fire : fireLast;
@@ -332,15 +332,15 @@ public record GunDefinition(
                     flameScale, smokeScale, flameAlpha, smokeAlpha, visual);
         }
     }
-    public record MuzzleVisualSettings(ResourceLocation flameFrontTexture,
-                                       ResourceLocation flameSideTexture,
+    public record MuzzleVisualSettings(Identifier flameFrontTexture,
+                                       Identifier flameSideTexture,
                                        int flameColumns, int flameRows, int flameFrames,
                                        float flameFps, int flameDurationMs,
                                        float flameFrontScale, float flameSideScale,
-                                       ResourceLocation smokePuffTexture,
+                                       Identifier smokePuffTexture,
                                        int smokePuffColumns, int smokePuffRows, int smokePuffFrames,
                                        float smokePuffFps, int smokePuffDurationMs,
-                                       ResourceLocation smokeSustainedTexture,
+                                       Identifier smokeSustainedTexture,
                                        int smokeSustainedColumns, int smokeSustainedRows,
                                        int smokeSustainedFrames,
                                        float smokeSustainedFps, int smokeSustainedDurationMs,
@@ -358,15 +358,15 @@ public record GunDefinition(
                 0.28F, 1.0F, 3, 3.5F, 24, 2.8F, 0.16F,
                 List.of(), MuzzleFlashLight.defaults(), MuzzleFlashLod.defaults());
 
-        public MuzzleVisualSettings(ResourceLocation flameFrontTexture,
-                                    ResourceLocation flameSideTexture,
+        public MuzzleVisualSettings(Identifier flameFrontTexture,
+                                    Identifier flameSideTexture,
                                     int flameColumns, int flameRows, int flameFrames,
                                     float flameFps, int flameDurationMs,
                                     float flameFrontScale, float flameSideScale,
-                                    ResourceLocation smokePuffTexture,
+                                    Identifier smokePuffTexture,
                                     int smokePuffColumns, int smokePuffRows, int smokePuffFrames,
                                     float smokePuffFps, int smokePuffDurationMs,
-                                    ResourceLocation smokeSustainedTexture,
+                                    Identifier smokeSustainedTexture,
                                     int smokeSustainedColumns, int smokeSustainedRows,
                                     int smokeSustainedFrames,
                                     float smokeSustainedFps, int smokeSustainedDurationMs,
@@ -430,14 +430,14 @@ public record GunDefinition(
             };
         }
     }
-    public record MuzzleFlashLayer(String name, MuzzleFlashLayerType type, ResourceLocation texture,
+    public record MuzzleFlashLayer(String name, MuzzleFlashLayerType type, Identifier texture,
                                    int columns, int rows, int frames, float fps,
                                    int startMs, int durationMs,
                                    float width, float length, float offset, int planes,
                                    boolean randomRoll, boolean frameBlend, boolean randomFrame,
                                    float chance,
                                    float alpha, int lodTier, int color) {
-        public MuzzleFlashLayer(String name, MuzzleFlashLayerType type, ResourceLocation texture,
+        public MuzzleFlashLayer(String name, MuzzleFlashLayerType type, Identifier texture,
                 int columns, int rows, int frames, float fps, int startMs, int durationMs,
                 float width, float length, float offset, int planes, boolean randomRoll,
                 boolean frameBlend, boolean randomFrame, float chance, float alpha, int lodTier) {
@@ -469,16 +469,16 @@ public record GunDefinition(
     public record TracerEffectSettings(boolean enabled, float sizeMultiplier,
                                        float lengthMultiplier, Integer colorOverride) {}
     public record TransparentNodeSettings(float alpha, boolean depthWrite, boolean depthTest,
-                                          boolean doubleSided, ResourceLocation texture,
-                                          ResourceLocation emissive, float emissiveStrength,
+                                          boolean doubleSided, Identifier texture,
+                                          Identifier emissive, float emissiveStrength,
                                          AnimatedSurfaceSettings animatedSurface, SurfacePbrSettings pbr) {
         public TransparentNodeSettings(float alpha, boolean depthWrite, boolean depthTest, boolean doubleSided,
-                                       ResourceLocation texture, ResourceLocation emissive, float emissiveStrength,
+                                       Identifier texture, Identifier emissive, float emissiveStrength,
                                        AnimatedSurfaceSettings animatedSurface) {
             this(alpha, depthWrite, depthTest, doubleSided, texture, emissive, emissiveStrength, animatedSurface, null);
         }
         public TransparentNodeSettings(float alpha, boolean depthWrite, boolean depthTest, boolean doubleSided,
-                                       ResourceLocation texture, ResourceLocation emissive, float emissiveStrength) {
+                                       Identifier texture, Identifier emissive, float emissiveStrength) {
             this(alpha, depthWrite, depthTest, doubleSided, texture, emissive, emissiveStrength, null);
         }
         public TransparentNodeSettings(float alpha, boolean depthWrite, boolean depthTest, boolean doubleSided) {
@@ -486,10 +486,10 @@ public record GunDefinition(
         }
     }
     /** Optional node-local maps for multi-material meshes; absent preserves legacy surface behavior. */
-    public record SurfacePbrSettings(ResourceLocation normal, ResourceLocation specular,
-                                     ResourceLocation roughness, ResourceLocation metallic,
+    public record SurfacePbrSettings(Identifier normal, Identifier specular,
+                                     Identifier roughness, Identifier metallic,
                                      float specularStrength, float roughnessValue, float metallicValue) {
-        public List<ResourceLocation> textures() {
+        public List<Identifier> textures() {
             return java.util.stream.Stream.of(normal, specular, roughness, metallic)
                     .filter(java.util.Objects::nonNull).toList();
         }
@@ -497,7 +497,7 @@ public record GunDefinition(
     public record GunBoneVisibility(boolean enabled, Map<String, GunBoneSlotVisibility> slotRules) {}
     public record GunBoneSlotVisibility(List<String> emptyShow, List<String> emptyHide,
                                         List<String> occupiedShow, List<String> occupiedHide) {}
-    public record ArmSettings(boolean enabled, ResourceLocation model,
+    public record ArmSettings(boolean enabled, Identifier model,
                               String leftHolderBone, String rightHolderBone,
                               Map<String, ArmPose> poses) {}
     public record ArmPose(String leftHolderBone, String rightHolderBone,
@@ -861,7 +861,7 @@ public record GunDefinition(
             return true;
         }
     }
-    public record AnimationCommand(float time, String type, List<String> args, String bone, ResourceLocation sound,
+    public record AnimationCommand(float time, String type, List<String> args, String bone, Identifier sound,
                                    String leftHolderBone, String rightHolderBone, float blendTicks,
                                    float duration, String raw) {}
     public record ReloadBones(String magazineInGun, String magazineHandOld, String magazineHandNew) {}
@@ -1068,9 +1068,9 @@ public record GunDefinition(
             return !modules.isEmpty();
         }
     }
-    public record AmmoSettings(ResourceLocation defaultAmmo,
-                               List<ResourceLocation> accepted,
-                               List<ResourceLocation> acceptedFamilies) {
+    public record AmmoSettings(Identifier defaultAmmo,
+                               List<Identifier> accepted,
+                               List<Identifier> acceptedFamilies) {
         public AmmoSettings {
             accepted = accepted == null ? List.of() : List.copyOf(accepted);
             acceptedFamilies = acceptedFamilies == null ? List.of() : List.copyOf(acceptedFamilies);
@@ -1082,11 +1082,11 @@ public record GunDefinition(
     }
     public record ModuleDefinition(String id, String type, String slot, boolean defaultInstalled, boolean embedded,
                                    String displayName, String displayNameEn,
-                                   ResourceLocation model, ResourceLocation texture,
-                                   ResourceLocation normal, ResourceLocation specular,
-                                   ResourceLocation emissive, float emissiveStrength,
-                                   ResourceLocation iconTexture,
-                                   ResourceLocation reticleTexture,
+                                   Identifier model, Identifier texture,
+                                   Identifier normal, Identifier specular,
+                                   Identifier emissive, float emissiveStrength,
+                                   Identifier iconTexture,
+                                   Identifier reticleTexture,
                                    Map<String, TransparentNodeSettings> transparentNodes,
                                    String anchorNode, List<String> dependsOn, List<String> conflictsWith,
                                    List<String> parentSlots, List<String> parentTypes, boolean exclusiveSlot,
@@ -1100,10 +1100,10 @@ public record GunDefinition(
                                     OpticModes opticModes) {
         public ModuleDefinition(String id, String type, String slot, boolean defaultInstalled, boolean embedded,
                                 String displayName, String displayNameEn,
-                                ResourceLocation model, ResourceLocation texture,
-                                ResourceLocation normal, ResourceLocation specular,
-                                ResourceLocation iconTexture,
-                                ResourceLocation reticleTexture,
+                                Identifier model, Identifier texture,
+                                Identifier normal, Identifier specular,
+                                Identifier iconTexture,
+                                Identifier reticleTexture,
                                 Map<String, TransparentNodeSettings> transparentNodes,
                                 String anchorNode, List<String> dependsOn, List<String> conflictsWith,
                                 List<String> parentSlots, List<String> parentTypes, boolean exclusiveSlot,
@@ -1119,10 +1119,10 @@ public record GunDefinition(
 
         public ModuleDefinition(String id, String type, String slot, boolean defaultInstalled, boolean embedded,
                                 String displayName, String displayNameEn,
-                                ResourceLocation model, ResourceLocation texture,
-                                ResourceLocation normal, ResourceLocation specular,
-                                ResourceLocation iconTexture,
-                                ResourceLocation reticleTexture,
+                                Identifier model, Identifier texture,
+                                Identifier normal, Identifier specular,
+                                Identifier iconTexture,
+                                Identifier reticleTexture,
                                 Map<String, TransparentNodeSettings> transparentNodes,
                                 String anchorNode, List<String> dependsOn, List<String> conflictsWith,
                                 List<String> parentSlots, List<String> parentTypes, boolean exclusiveSlot,
@@ -1139,10 +1139,10 @@ public record GunDefinition(
 
         public ModuleDefinition(String id, String type, String slot, boolean defaultInstalled, boolean embedded,
                                 String displayName, String displayNameEn,
-                                ResourceLocation model, ResourceLocation texture,
-                                ResourceLocation normal, ResourceLocation specular,
-                                ResourceLocation iconTexture,
-                                ResourceLocation reticleTexture,
+                                Identifier model, Identifier texture,
+                                Identifier normal, Identifier specular,
+                                Identifier iconTexture,
+                                Identifier reticleTexture,
                                 Map<String, TransparentNodeSettings> transparentNodes,
                                 String anchorNode, List<String> dependsOn, List<String> conflictsWith,
                                 List<String> parentSlots, List<String> parentTypes, boolean exclusiveSlot,

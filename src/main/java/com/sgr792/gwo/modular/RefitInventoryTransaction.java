@@ -8,7 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -18,7 +18,7 @@ public final class RefitInventoryTransaction {
     private RefitInventoryTransaction() {
     }
 
-    public static Result apply(ServerPlayer player, ResourceLocation contentId,
+    public static Result apply(ServerPlayer player, Identifier contentId,
                                Map<String, GunDefinition.ModuleDefinition> definitions,
                                List<ModuleTree.Unit> before, List<ModuleTree.Unit> after) {
         if (player == null || contentId == null) {
@@ -36,8 +36,8 @@ public final class RefitInventoryTransaction {
             return Result.rejected(plan.message());
         }
         Inventory inventory = player.getInventory();
-        plan.consumedBySlot().forEach((slot, count) -> inventory.items.get(slot).shrink(count));
-        plan.returnedBySlot().forEach((slot, stack) -> inventory.items.set(slot, stack));
+        plan.consumedBySlot().forEach((slot, count) -> inventory.getNonEquipmentItems().get(slot).shrink(count));
+        plan.returnedBySlot().forEach((slot, stack) -> inventory.getNonEquipmentItems().set(slot, stack));
         inventory.setChanged();
         player.inventoryMenu.broadcastChanges();
         return Result.allowed();
@@ -77,14 +77,14 @@ public final class RefitInventoryTransaction {
         return counts;
     }
 
-    private static Plan prepare(Inventory inventory, ResourceLocation contentId,
+    private static Plan prepare(Inventory inventory, Identifier contentId,
                                 Map<String, GunDefinition.ModuleDefinition> definitions, Delta delta) {
         Map<Integer, Integer> consumed = new LinkedHashMap<>();
         for (Map.Entry<String, Integer> entry : delta.added().entrySet()) {
             int remaining = entry.getValue();
             GunDefinition.ModuleDefinition targetModule = definitions.get(entry.getKey());
-            for (int slot = 0; slot < inventory.items.size() && remaining > 0; slot++) {
-                ItemStack stack = inventory.items.get(slot);
+            for (int slot = 0; slot < inventory.getNonEquipmentItems().size() && remaining > 0; slot++) {
+                ItemStack stack = inventory.getNonEquipmentItems().get(slot);
                 if (!matchesAttachment(stack, contentId, targetModule)) continue;
                 int reserved = consumed.getOrDefault(slot, 0);
                 int available = Math.max(0, stack.getCount() - reserved);
@@ -101,9 +101,9 @@ public final class RefitInventoryTransaction {
             }
         }
 
-        boolean[] occupied = new boolean[inventory.items.size()];
-        for (int slot = 0; slot < inventory.items.size(); slot++) {
-            ItemStack stack = inventory.items.get(slot);
+        boolean[] occupied = new boolean[inventory.getNonEquipmentItems().size()];
+        for (int slot = 0; slot < inventory.getNonEquipmentItems().size(); slot++) {
+            ItemStack stack = inventory.getNonEquipmentItems().get(slot);
             int remaining = stack.getCount() - consumed.getOrDefault(slot, 0);
             occupied[slot] = !stack.isEmpty() && remaining > 0;
         }
@@ -133,7 +133,7 @@ public final class RefitInventoryTransaction {
         return new Plan(true, "", Map.copyOf(consumed), Map.copyOf(returned));
     }
 
-    private static boolean matchesAttachment(ItemStack stack, ResourceLocation contentId,
+    private static boolean matchesAttachment(ItemStack stack, Identifier contentId,
                                              GunDefinition.ModuleDefinition module) {
         return stack != null && !stack.isEmpty() && stack.is(GwoMod.ATTACHMENT.get())
                 && GunData.matchesAttachment(stack, contentId, module);

@@ -2,10 +2,8 @@ package com.sgr792.gwo.client.gui;
 
 import static com.sgr792.gwo.client.gui.RefitModuleLabels.shortId;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.sgr792.gwo.GwoMod;
 import com.sgr792.gwo.client.GltfModelCache;
-import com.sgr792.gwo.client.GltfGunRenderer;
 import com.sgr792.gwo.client.render.context.GunRenderObject;
 import com.sgr792.gwo.client.render.preview.RefitPreviewCamera;
 import com.sgr792.gwo.client.render.context.GunRenderObjectCache;
@@ -25,23 +23,18 @@ import com.sgr792.gwo.modular.ModuleTree;
 import com.sgr792.gwo.modular.ModuleTreeEditor;
 import com.sgr792.gwo.modular.RefitInventoryTransaction;
 import com.sgr792.gwo.network.ModPayloads;
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
-import org.joml.Quaternionf;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -50,9 +43,8 @@ import java.util.Locale;
 import java.util.Map;
 
 public final class GunRefitScreen extends Screen {
-    private static final GltfGunRenderer PREVIEW_RENDERER = new GltfGunRenderer();
     private static final String AMMO_SLOT = "ammo";
-    private static final ResourceLocation ACTION_ICONS = ResourceLocation.fromNamespaceAndPath("gwo", "textures/gui/refit/action_icons.png");
+    private static final Identifier ACTION_ICONS = Identifier.fromNamespaceAndPath("gwo", "textures/gui/refit/action_icons.png");
     private static final int ICON_CELL = 48;
     private static final int PREVIOUS_ICON = 0;
     private static final int NEXT_ICON = 1;
@@ -62,7 +54,7 @@ public final class GunRefitScreen extends Screen {
     private final ItemStack previewStack;
     private final String sourceIdentity;
     private final GunDefinition definition;
-    private final ResourceLocation gunId;
+    private final Identifier gunId;
     private final List<ModuleTree.Unit> workingUnits;
     private long pendingCommitRequestId;
     private long pendingAmmoRequestId;
@@ -96,7 +88,7 @@ public final class GunRefitScreen extends Screen {
     private RefitAttachmentDetailLayout.Rect detailNextHitArea = new RefitAttachmentDetailLayout.Rect(0, 0, 0, 0);
 
     public GunRefitScreen(ItemStack stack) {
-        super(Component.translatable("gui.gwo.refit.title"));
+        super(Minecraft.getInstance(), RefitPixelFont.wrap(Minecraft.getInstance().font), Component.translatable("gui.gwo.refit.title"));
         this.sourceStack = stack.copy();
         this.previewStack = stack.copy();
         this.sourceIdentity = GunData.identityId(stack);
@@ -113,16 +105,15 @@ public final class GunRefitScreen extends Screen {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) return;
         ItemStack stack = minecraft.player.getMainHandItem();
-        ResourceLocation id = GunData.contentId(stack);
+        Identifier id = GunData.contentId(stack);
         if (id == null || WeaponContentRegistry.get(id) == null) {
             return;
         }
-        minecraft.setScreen(new GunRefitScreen(stack));
+        minecraft.gui.setScreen(new GunRefitScreen(stack));
     }
 
     @Override
     protected void init() {
-        this.font = RefitPixelFont.wrap(this.font);
         this.clearWidgets();
         this.slotHitAreas.clear();
         this.ammoHitAreas.clear();
@@ -187,13 +178,13 @@ public final class GunRefitScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        double screenMouseX = mouseX;
-        double screenMouseY = mouseY;
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
         RefitUiTransform transform = uiTransform();
         mouseX = transform.toDesignX(mouseX);
         mouseY = transform.toDesignY(mouseY);
-        if (button == 0 && this.definition != null) {
+        if (event.isLeftMouse() && this.definition != null) {
             if (this.mode == ScreenMode.DETAIL) {
                 if (this.detailLayout.backButton().contains(mouseX, mouseY)) return returnToOverview();
                 return AMMO_SLOT.equals(this.selectedSlot)
@@ -222,19 +213,20 @@ public final class GunRefitScreen extends Screen {
                 }
             }
         }
-        return super.mouseClicked(screenMouseX, screenMouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (this.mode == ScreenMode.DETAIL && keyCode == 256) {
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int keyCode = event.key();
+        if (this.mode == ScreenMode.DETAIL && keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
             return returnToOverview();
         }
-        if (this.mode == ScreenMode.OVERVIEW && keyCode == 256) {
+        if (this.mode == ScreenMode.OVERVIEW && keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
             this.onClose();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
@@ -340,61 +332,57 @@ public final class GunRefitScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
+        float partialTick = graphics.partialTicks();
+        super.extractRenderState(graphics);
         renderWindowBackground(graphics);
         RefitUiTransform transform = uiTransform();
         int designMouseX = (int) Math.floor(transform.toDesignX(mouseX));
         int designMouseY = (int) Math.floor(transform.toDesignY(mouseY));
-        graphics.pose().pushPose();
-        graphics.pose().translate(transform.offsetX(), transform.offsetY(), 0.0F);
-        graphics.pose().scale(transform.scale(), transform.scale(), 1.0F);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(transform.offsetX(), transform.offsetY());
+        graphics.pose().scale(transform.scale(), transform.scale());
         RefitPixelFont.beginCanvas(this.font, transform.scale(), this.minecraft.getWindow().getGuiScale());
-        renderArmoryBackground(graphics);
-        graphics.flush();
-        this.statsMouseX = designMouseX;
-        this.statsMouseY = designMouseY;
-        this.hoveredStat = null;
-        updateHoverPreview(designMouseX, designMouseY);
-        renderPreviewGun(graphics, partialTick);
-        graphics.flush();
-        // GUI render types can re-enable depth testing when their batches are submitted.
-        // Discard preview depth (but keep its color) before drawing the independent UI layer.
-        RenderSystem.depthMask(true);
-        RenderSystem.clearDepth(1.0D);
-        RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-        RenderSystem.disableDepthTest();
-        RefitArmoryLayout layout = designArmoryLayout();
-        if (this.mode == ScreenMode.DETAIL) {
-            if (AMMO_SLOT.equals(this.selectedSlot)) {
-                renderAmmoDetail(graphics, designMouseX, designMouseY);
+        try {
+            renderArmoryBackground(graphics);
+            graphics.nextStratum();
+            this.statsMouseX = designMouseX;
+            this.statsMouseY = designMouseY;
+            this.hoveredStat = null;
+            updateHoverPreview(designMouseX, designMouseY);
+            renderPreviewGun(graphics, partialTick);
+            graphics.nextStratum();
+            RefitArmoryLayout layout = designArmoryLayout();
+            if (this.mode == ScreenMode.DETAIL) {
+                if (AMMO_SLOT.equals(this.selectedSlot)) {
+                    renderAmmoDetail(graphics, designMouseX, designMouseY);
+                } else {
+                    renderAttachmentDetail(graphics, designMouseX, designMouseY);
+                }
             } else {
-                renderAttachmentDetail(graphics, designMouseX, designMouseY);
+                renderArmoryOverview(graphics, layout, designMouseX, designMouseY);
             }
-        } else {
-            renderArmoryOverview(graphics, layout, designMouseX, designMouseY);
+            if (!this.message.isBlank()) {
+                RefitPixelFont.text(graphics, this.font, this.message, 24,
+                        RefitUiTransform.DESIGN_HEIGHT - 52, RefitUiStyle.SUCCESS, true);
+            }
+            renderStatTooltip(graphics);
+        } finally {
+            RefitPixelFont.endCanvas(this.font);
+            graphics.pose().popMatrix();
         }
-        if (!this.message.isBlank()) {
-            graphics.drawString(this.font, this.message, 24,
-                    RefitUiTransform.DESIGN_HEIGHT - 52, RefitUiStyle.SUCCESS, true);
-        }
-        renderStatTooltip(graphics);
-        // Submit all UI batches before restoring the screen render state.
-        graphics.flush();
-        RenderSystem.enableDepthTest();
-        RefitPixelFont.endCanvas(this.font);
-        graphics.pose().popPose();
     }
 
-    private void renderArmoryOverview(GuiGraphics graphics, RefitArmoryLayout layout,
+    private void renderArmoryOverview(GuiGraphicsExtractor graphics, RefitArmoryLayout layout,
                                       int mouseX, int mouseY) {
-        graphics.pose().pushPose();
-        graphics.pose().translate(0.0F, 0.0F, 500.0F);
+        graphics.pose().pushMatrix();
+        graphics.nextStratum();
         renderArmoryHeader(graphics);
         renderArmoryStats(graphics, layout);
         renderArmoryActionHints(graphics);
         renderSlotCards(graphics, layout, mouseX, mouseY);
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     private void updateHoverPreview(int mouseX, int mouseY) {
@@ -462,8 +450,8 @@ public final class GunRefitScreen extends Screen {
         if (model == null || model.isEmpty()) {
             return null;
         }
-        ResourceLocation texture = this.definition.gltfTexture() == null
-                ? ResourceLocation.withDefaultNamespace("textures/misc/white.png")
+        Identifier texture = this.definition.gltfTexture() == null
+                ? Identifier.withDefaultNamespace("textures/misc/white.png")
                 : this.definition.gltfTexture();
         ClientModuleTreeCache.Snapshot snapshot = ClientModuleTreeCache.get(this.previewStack);
         if (!com.sgr792.gwo.client.StaticGunDisplay.previewReady(model, this.definition, snapshot)) return null;
@@ -471,12 +459,12 @@ public final class GunRefitScreen extends Screen {
                 "modify_screen_preview", GunData.identityId(this.previewStack), "", () -> {});
     }
 
-    private void renderWindowBackground(GuiGraphics graphics) {
+    private void renderWindowBackground(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, RefitUiStyle.BACKGROUND);
         graphics.fillGradient(0, 0, this.width, this.height, RefitUiStyle.BACKGROUND_TOP, RefitUiStyle.BACKGROUND_BOTTOM);
     }
 
-    private void renderArmoryBackground(GuiGraphics graphics) {
+    private void renderArmoryBackground(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, RefitUiTransform.DESIGN_WIDTH, RefitUiTransform.DESIGN_HEIGHT, RefitUiStyle.BACKGROUND);
         graphics.fillGradient(0, 0, RefitUiTransform.DESIGN_WIDTH, RefitUiTransform.DESIGN_HEIGHT,
                 RefitUiStyle.BACKGROUND_TOP, RefitUiStyle.BACKGROUND_BOTTOM);
@@ -485,49 +473,49 @@ public final class GunRefitScreen extends Screen {
                 centerX + 410, RefitUiTransform.DESIGN_HEIGHT / 2 + 92, RefitUiStyle.MODEL_BACKDROP);
     }
 
-    private void renderArmoryHeader(GuiGraphics graphics) {
+    private void renderArmoryHeader(GuiGraphicsExtractor graphics) {
         int x = 28;
         int y = 24;
         graphics.fill(x, y, x + 72, y + 18, RefitUiStyle.CATEGORY_BADGE);
-        graphics.drawString(this.font, Component.translatable(RefitWeaponTypeLabels.translationKey(this.definition)),
+        RefitPixelFont.text(graphics, this.font, Component.translatable(RefitWeaponTypeLabels.translationKey(this.definition)),
                 x + 6, y + 5, RefitUiStyle.TEXT, false);
         String name = this.definition == null ? "M4" : Component.translatableWithFallback(
                 "item." + this.gunId.getNamespace() + "." + this.gunId.getPath(),
                 this.definition.displayName().getString()).getString();
         if (name == null || name.isBlank()) name = "M4";
-        graphics.drawString(this.font, Component.literal("/  " + name), x + 82, y + 5, RefitUiStyle.MUTED, false);
-        graphics.pose().pushPose();
-        graphics.pose().translate(x, y + 28, 0);
-        graphics.pose().scale(3.2F, 3.2F, 1.0F);
-        graphics.drawString(this.font, Component.literal(name), 0, 0, RefitUiStyle.TITLE, true);
-        graphics.pose().popPose();
+        RefitPixelFont.text(graphics, this.font, Component.literal("/  " + name), x + 82, y + 5, RefitUiStyle.MUTED, false);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(x, y + 28);
+        graphics.pose().scale(3.2F, 3.2F);
+        RefitPixelFont.text(graphics, this.font, Component.literal(name), 0, 0, RefitUiStyle.TITLE, true);
+        graphics.pose().popMatrix();
     }
 
-    private void renderArmoryStats(GuiGraphics graphics, RefitArmoryLayout layout) {
+    private void renderArmoryStats(GuiGraphicsExtractor graphics, RefitArmoryLayout layout) {
         if (this.definition == null) return;
         RefitArmoryLayout.Rect panel = layout.statsPanel();
         int x = panel.x();
         int y = panel.y();
         RefitModProgress.Progress progress = RefitModProgress.calculate(
                 this.definition.moduleTree().modules(), this.workingUnits, layout.slotOrder());
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.armory.mods"), x, y, RefitUiStyle.MOD_LABEL, false);
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.armory.mods"), x, y, RefitUiStyle.MOD_LABEL, false);
         for (int i = 0; i < progress.capacity(); i++) {
             int bx = x + 40 + i * 22;
             graphics.fill(bx, y + 1, bx + 18, y + 13, i < progress.installed() ? RefitUiStyle.MOD_BAR : RefitUiStyle.MOD_TRACK);
         }
         int countX = x + 44 + progress.capacity() * 22;
-        graphics.drawString(this.font, Component.literal(progress.installed() + "/" + progress.capacity()), countX, y + 3,
+        RefitPixelFont.text(graphics, this.font, Component.literal(progress.installed() + "/" + progress.capacity()), countX, y + 3,
                 RefitUiStyle.ACCENT_BRIGHT, false);
         int rowY = y + 26;
         renderStatBars(graphics, x, rowY, this.overviewStats.get(this.definition, this.baselineUnits, this.workingUnits));
     }
 
-    private void renderArmoryActionHints(GuiGraphics graphics) {
+    private void renderArmoryActionHints(GuiGraphicsExtractor graphics) {
         drawTextButton(graphics, this.resetHitArea, Component.translatable("gui.gwo.refit.armory.reset"));
         drawTextButton(graphics, this.exitHitArea, Component.translatable("gui.gwo.refit.armory.exit"));
     }
 
-    private void drawTextButton(GuiGraphics graphics, RefitArmoryLayout.Rect rect, Component label) {
+    private void drawTextButton(GuiGraphicsExtractor graphics, RefitArmoryLayout.Rect rect, Component label) {
         boolean hover = rect.contains(this.statsMouseX, this.statsMouseY);
         RefitUiStyle.surface(graphics, rect.x(), rect.y(), rect.right(), rect.bottom(),
                 true, false, hover);
@@ -535,11 +523,11 @@ public final class GunRefitScreen extends Screen {
         int shortcut = text.lastIndexOf(" (");
         if (shortcut < 0) shortcut = text.lastIndexOf('（');
         if (shortcut > 0 && this.font.width(text) > rect.width() - 8) text = text.substring(0, shortcut);
-        graphics.drawCenteredString(this.font, trimToWidth(text, rect.width() - 8),
+        RefitPixelFont.centeredText(graphics, this.font, trimToWidth(text, rect.width() - 8),
                 rect.centerX(), rect.y() + 5, RefitUiStyle.TEXT);
     }
 
-    private void renderSlotCards(GuiGraphics graphics, RefitArmoryLayout layout, int mouseX, int mouseY) {
+    private void renderSlotCards(GuiGraphicsExtractor graphics, RefitArmoryLayout layout, int mouseX, int mouseY) {
         for (RefitArmoryLayout.SlotLayout slot : layout.slots()) {
             if (AMMO_SLOT.equals(slot.slot())) {
                 renderAmmoSlotCard(graphics, slot.hitBox(), this.selectedSlot.equals(slot.slot()));
@@ -556,7 +544,7 @@ public final class GunRefitScreen extends Screen {
         }
     }
 
-    private void renderInstalledSlotCard(GuiGraphics graphics, RefitArmoryLayout.Rect rect, String slot,
+    private void renderInstalledSlotCard(GuiGraphicsExtractor graphics, RefitArmoryLayout.Rect rect, String slot,
                                          GunDefinition.ModuleDefinition module, boolean selected) {
         RefitUiStyle.installedSurface(graphics, rect.x(), rect.y(), rect.right(), rect.bottom(),
                 true, selected, rect.contains(this.statsMouseX, this.statsMouseY));
@@ -565,19 +553,19 @@ public final class GunRefitScreen extends Screen {
         int iconX = rect.x() + (compact ? 6 : 10);
         int iconY = rect.y() + (compact ? 13 : 10);
         if (module != null && this.previewResources.imageReady(module.iconTexture())) {
-            graphics.blit(module.iconTexture(), iconX, iconY, iconSize, iconSize, 0, 0, 16, 16, 16, 16);
+            graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, module.iconTexture(), iconX, iconY, 0, 0, iconSize, iconSize, 16, 16, 16, 16);
         }
         int textX = rect.x() + (compact ? 28 : 38);
         int textWidth = Math.max(24, rect.right() - textX - 5);
         String name = module == null ? shortId(installedModuleId(slot)) : moduleLabel(module);
-        graphics.drawString(this.font, trimToWidth(name, textWidth), textX, rect.y() + 8,
+        RefitPixelFont.text(graphics, this.font, trimToWidth(name, textWidth), textX, rect.y() + 8,
                 RefitUiStyle.INSTALLED_TEXT, false);
-        graphics.drawString(this.font, trimToWidth(slotLabel(slot).getString(), textWidth),
+        RefitPixelFont.text(graphics, this.font, trimToWidth(slotLabel(slot).getString(), textWidth),
                 textX, rect.y() + 24, RefitUiStyle.INSTALLED_MUTED, false);
     }
 
-    private void renderAmmoSlotCard(GuiGraphics graphics, RefitArmoryLayout.Rect rect, boolean selected) {
-        ResourceLocation ammoId = GunData.loadedAmmoType(this.previewStack);
+    private void renderAmmoSlotCard(GuiGraphicsExtractor graphics, RefitArmoryLayout.Rect rect, boolean selected) {
+        Identifier ammoId = GunData.loadedAmmoType(this.previewStack);
         AmmoDefinition ammunition = AmmoContentRegistry.get(ammoId);
         RefitUiStyle.installedSurface(graphics, rect.x(), rect.y(), rect.right(), rect.bottom(),
                 true, selected, rect.contains(this.statsMouseX, this.statsMouseY));
@@ -591,15 +579,15 @@ public final class GunRefitScreen extends Screen {
         int textWidth = Math.max(24, rect.right() - textX - 5);
         String name = ammunition == null ? shortId(ammoId == null ? "" : ammoId.toString())
                 : ammunition.displayName().getString();
-        graphics.drawString(this.font, trimToWidth(name, textWidth), textX, rect.y() + 8,
+        RefitPixelFont.text(graphics, this.font, trimToWidth(name, textWidth), textX, rect.y() + 8,
                 RefitUiStyle.INSTALLED_TEXT, false);
         String loaded = Component.translatable("gui.gwo.refit.ammo.loaded",
                 GunData.ammo(this.previewStack), ammoCapacity()).getString();
-        graphics.drawString(this.font, trimToWidth(loaded, textWidth),
+        RefitPixelFont.text(graphics, this.font, trimToWidth(loaded, textWidth),
                 textX, rect.y() + 24, RefitUiStyle.INSTALLED_MUTED, false);
     }
 
-    private void renderEmptySlot(GuiGraphics graphics, RefitArmoryLayout layout, String slot, boolean selected) {
+    private void renderEmptySlot(GuiGraphicsExtractor graphics, RefitArmoryLayout layout, String slot, boolean selected) {
         RefitArmoryLayout.EmptySlotVisual visual = layout.emptySlotVisual(slot);
         if (visual == null) return;
         boolean hover = layout.slot(slot).hitBox().contains(this.statsMouseX, this.statsMouseY);
@@ -608,55 +596,53 @@ public final class GunRefitScreen extends Screen {
                 visual.label().right(), visual.label().bottom(),
                 hover ? RefitUiStyle.BUTTON_HOVER : RefitUiStyle.EMPTY_LABEL_SURFACE);
         RefitAddIcon.draw(graphics, visual.circle(), this.minecraft.getWindow().getGuiScale(), iconColor);
-        graphics.drawString(this.font, trimToWidth(slotLabel(slot).getString(), visual.label().width() - 20),
+        RefitPixelFont.text(graphics, this.font, trimToWidth(slotLabel(slot).getString(), visual.label().width() - 20),
                 visual.label().x() + 16, visual.label().y() + 7,
                 selected || hover ? RefitUiStyle.CONTENT_TEXT : RefitUiStyle.EMPTY_LABEL_TEXT, false);
     }
 
-    private void renderAttachmentDetail(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderAttachmentDetail(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         List<GunDefinition.ModuleDefinition> modules = detailModules(this.selectedSlot);
         boolean canUnload = canUnloadSlot(this.selectedSlot);
         RefitAttachmentDetailLayout detail = canUnload ? this.detailWithRemove : this.detailLayout;
-        graphics.pose().pushPose();
-        graphics.pose().translate(0.0F, 0.0F, 500.0F);
-        RenderSystem.disableDepthTest();
+        graphics.pose().pushMatrix();
+        graphics.nextStratum();
         drawDetailBackButton(graphics, detail.backButton(), detail.backButton().contains(mouseX, mouseY));
         GunDefinition.ModuleDefinition selected = selectedDetailModule();
         String title = selected == null ? slotLabel(this.selectedSlot).getString() : moduleLabel(selected);
-        graphics.drawString(this.font, Component.literal(title), detail.title().x(), detail.title().y(),
+        RefitPixelFont.text(graphics, this.font, Component.literal(title), detail.title().x(), detail.title().y(),
                 RefitUiStyle.TITLE, true);
         if (selectedSlotShowsReticle()) {
             renderReticlePreview(graphics, detail.reticlePreview(), selected);
         }
         renderDetailStats(graphics, detail.statsPanel());
         renderDetailCards(graphics, detail, modules, canUnload, mouseX, mouseY);
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
-    private void renderAmmoDetail(GuiGraphics graphics, int mouseX, int mouseY) {
-        List<ResourceLocation> ammunition = compatibleAmmo();
+    private void renderAmmoDetail(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        List<Identifier> ammunition = compatibleAmmo();
         RefitAttachmentDetailLayout detail = this.detailLayout;
-        graphics.pose().pushPose();
-        graphics.pose().translate(0.0F, 0.0F, 500.0F);
-        RenderSystem.disableDepthTest();
+        graphics.pose().pushMatrix();
+        graphics.nextStratum();
         drawDetailBackButton(graphics, detail.backButton(), detail.backButton().contains(mouseX, mouseY));
 
-        ResourceLocation featured = featuredAmmo(detail, ammunition, mouseX, mouseY);
+        Identifier featured = featuredAmmo(detail, ammunition, mouseX, mouseY);
         AmmoDefinition featuredDefinition = AmmoContentRegistry.get(featured);
         String title = featuredDefinition == null
                 ? Component.translatable("gui.gwo.refit.slot.ammo").getString()
                 : featuredDefinition.displayName().getString();
-        graphics.drawString(this.font, Component.literal(title), detail.title().x(), detail.title().y(),
+        RefitPixelFont.text(graphics, this.font, Component.literal(title), detail.title().x(), detail.title().y(),
                 RefitUiStyle.TITLE, true);
         renderAmmoExchangeSummary(graphics, detail, featured);
         renderAmmoStats(graphics, detail.statsPanel(), featuredDefinition);
         renderAmmoCards(graphics, detail, ammunition, mouseX, mouseY);
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
-    private void renderAmmoExchangeSummary(GuiGraphics graphics, RefitAttachmentDetailLayout detail,
-                                           ResourceLocation targetAmmoId) {
-        ResourceLocation currentAmmoId = GunData.loadedAmmoType(this.previewStack);
+    private void renderAmmoExchangeSummary(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout detail,
+                                           Identifier targetAmmoId) {
+        Identifier currentAmmoId = GunData.loadedAmmoType(this.previewStack);
         AmmoDefinition current = AmmoContentRegistry.get(currentAmmoId);
         AmmoDefinition target = AmmoContentRegistry.get(targetAmmoId);
         int loaded = GunData.ammo(this.previewStack);
@@ -674,45 +660,45 @@ public final class GunRefitScreen extends Screen {
                 : target.displayName().getString();
         int x = detail.englishName().x();
         int y = detail.englishName().y();
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.ammo.current",
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.ammo.current",
                 currentName, loaded, capacity), x, y, RefitUiStyle.SOFT_TEXT, false);
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.ammo.target",
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.ammo.target",
                 targetName), x, y + 14, RefitUiStyle.SOFT_TEXT, false);
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.ammo.exchange",
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.ammo.exchange",
                 willLoad, capacity, currentName, returned), x, y + 28,
                 willLoad > loaded || changingType ? RefitUiStyle.ACCENT_BRIGHT : RefitUiStyle.ERROR, false);
     }
 
-    private void renderAmmoStats(GuiGraphics graphics, RefitAttachmentDetailLayout.Rect panel,
+    private void renderAmmoStats(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout.Rect panel,
                                  AmmoDefinition ammunition) {
         if (ammunition == null) return;
         int x = panel.x();
         int y = panel.y();
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.ammo.stat.damage",
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.ammo.stat.damage",
                 multiplier(ammunition.damageMultiplier())), x, y, RefitUiStyle.CONTENT_TEXT, false);
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.ammo.stat.velocity",
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.ammo.stat.velocity",
                 multiplier(ammunition.velocityMultiplier())), x, y + 18, RefitUiStyle.CONTENT_TEXT, false);
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.ammo.stat.range",
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.ammo.stat.range",
                 multiplier(ammunition.rangeMultiplier())), x, y + 36, RefitUiStyle.CONTENT_TEXT, false);
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.ammo.stat.inaccuracy",
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.ammo.stat.inaccuracy",
                 multiplier(ammunition.inaccuracyMultiplier())), x, y + 54, RefitUiStyle.CONTENT_TEXT, false);
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.ammo.stat.penetration",
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.ammo.stat.penetration",
                 String.format(Locale.ROOT, "%.0f%%", ammunition.armorPenetration() * 100.0F)),
                 x, y + 72, RefitUiStyle.CONTENT_TEXT, false);
     }
 
-    private void renderAmmoCards(GuiGraphics graphics, RefitAttachmentDetailLayout detail,
-                                 List<ResourceLocation> ammunition, int mouseX, int mouseY) {
+    private void renderAmmoCards(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout detail,
+                                 List<Identifier> ammunition, int mouseX, int mouseY) {
         this.ammoHitAreas.clear();
         int pageCapacity = Math.max(1, detail.pageCapacity());
         int start = Math.min(ammunition.size(), this.detailPage * pageCapacity);
         int end = Math.min(ammunition.size(), start + pageCapacity);
-        ResourceLocation loadedAmmoId = GunData.loadedAmmoType(this.previewStack);
-        ResourceLocation selectedAmmoId = GunAmmoResolver.selectedAmmo(this.previewStack, this.definition);
+        Identifier loadedAmmoId = GunData.loadedAmmoType(this.previewStack);
+        Identifier selectedAmmoId = GunAmmoResolver.selectedAmmo(this.previewStack, this.definition);
         LocalPlayer player = Minecraft.getInstance().player;
         boolean creative = player != null && player.isCreative();
         for (int i = start; i < end; i++) {
-            ResourceLocation ammoId = ammunition.get(i);
+            Identifier ammoId = ammunition.get(i);
             AmmoDefinition definition = AmmoContentRegistry.get(ammoId);
             RefitAttachmentDetailLayout.Rect rect = detail.card(i - start);
             int available = ammoInventoryCount(ammoId);
@@ -732,8 +718,8 @@ public final class GunRefitScreen extends Screen {
         }
     }
 
-    private void renderAmmoCard(GuiGraphics graphics, RefitAttachmentDetailLayout.Rect rect,
-                                ResourceLocation ammoId, AmmoDefinition ammunition, int available,
+    private void renderAmmoCard(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout.Rect rect,
+                                Identifier ammoId, AmmoDefinition ammunition, int available,
                                 boolean creative, boolean enabled, boolean selected, boolean hover) {
         int bg = selected ? RefitUiStyle.SURFACE_SELECTED : !enabled ? RefitUiStyle.SURFACE_DISABLED : hover ? RefitUiStyle.SURFACE_HOVER : RefitUiStyle.SURFACE;
         int border = selected ? RefitUiStyle.ACCENT : hover && enabled ? RefitUiStyle.BORDER_HOVER : RefitUiStyle.BORDER;
@@ -743,30 +729,30 @@ public final class GunRefitScreen extends Screen {
             renderAmmoIcon(graphics, ammoId, ammunition, rect.centerX() - 28, rect.y() + 20, 56);
         }
         String name = ammunition == null ? shortId(ammoId.toString()) : ammunition.displayName().getString();
-        graphics.drawString(this.font, trimToWidth(name, rect.width() - 12),
+        RefitPixelFont.text(graphics, this.font, trimToWidth(name, rect.width() - 12),
                 rect.x() + 6, rect.bottom() - 30, enabled ? RefitUiStyle.CARD_TEXT : RefitUiStyle.DISABLED_TEXT, false);
         String count = creative ? "∞" : Integer.toString(available);
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.ammo.available", count),
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.ammo.available", count),
                 rect.x() + 6, rect.bottom() - 16, enabled ? RefitUiStyle.ACCENT_BRIGHT : RefitUiStyle.ERROR, false);
         if (selected) {
-            graphics.drawString(this.font, Component.literal("✓"), rect.x() + 6, rect.y() + 6,
+            RefitPixelFont.text(graphics, this.font, Component.literal("✓"), rect.x() + 6, rect.y() + 6,
                     RefitUiStyle.ACCENT, false);
         }
     }
 
-    private void drawDetailBackButton(GuiGraphics graphics, RefitAttachmentDetailLayout.Rect rect, boolean hover) {
+    private void drawDetailBackButton(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout.Rect rect, boolean hover) {
         RefitUiStyle.surface(graphics, rect.x(), rect.y(), rect.right(), rect.bottom(),
                 true, false, hover);
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.back"),
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.back"),
                 rect.x() + 7, rect.y() + 6, hover ? RefitUiStyle.TITLE : RefitUiStyle.BUTTON_TEXT, false);
     }
 
-    private void renderReticlePreview(GuiGraphics graphics, RefitAttachmentDetailLayout.Rect rect,
+    private void renderReticlePreview(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout.Rect rect,
                                       GunDefinition.ModuleDefinition module) {
         graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), RefitUiStyle.RETICLE_SURFACE);
         graphics.fill(rect.x(), rect.y(), rect.right(), rect.y() + 1, RefitUiStyle.CATEGORY_BADGE);
         graphics.fill(rect.x(), rect.bottom() - 1, rect.right(), rect.bottom(), RefitUiStyle.CATEGORY_BADGE);
-        graphics.drawString(this.font, Component.translatable("gui.gwo.refit.reticle_preview"),
+        RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.reticle_preview"),
                 rect.x() + 6, rect.y() + 5, RefitUiStyle.RETICLE_LABEL, false);
         this.reticlePreview.draw(graphics, rect, module, this.previewStack, this.workingUnits, this.previewUnits,
                 uiTransform().scale() * Minecraft.getInstance().getWindow().getGuiScale());
@@ -777,13 +763,13 @@ public final class GunRefitScreen extends Screen {
     private int statsMouseX, statsMouseY;
     private RefitStatComparison.Row hoveredStat;
 
-    private void renderDetailStats(GuiGraphics graphics, RefitAttachmentDetailLayout.Rect panel) {
+    private void renderDetailStats(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout.Rect panel) {
         if (this.definition == null) return;
         List<ModuleTree.Unit> units = this.previewUnits.isEmpty() ? this.workingUnits : this.previewUnits;
         renderStatBars(graphics, panel.x(), panel.y(), this.detailStats.get(this.definition, this.workingUnits, units));
     }
 
-    private void renderStatBars(GuiGraphics graphics, int x, int y, List<RefitStatComparison.Row> rows) {
+    private void renderStatBars(GuiGraphicsExtractor graphics, int x, int y, List<RefitStatComparison.Row> rows) {
         for (int i = 0; i < rows.size(); i++) {
             var row = rows.get(i);
             int rowY = y + i * 15;
@@ -793,7 +779,7 @@ public final class GunRefitScreen extends Screen {
         }
     }
 
-    private void renderStatTooltip(GuiGraphics graphics) {
+    private void renderStatTooltip(GuiGraphicsExtractor graphics) {
         if (this.hoveredStat == null) return;
         var row = this.hoveredStat;
         String values = Component.translatable("gui.gwo.refit.compare.values", row.beforeText(), row.afterText()).getString();
@@ -801,24 +787,24 @@ public final class GunRefitScreen extends Screen {
         int width = Math.max(this.font.width(values), this.font.width(hint)) + 12;
         int x = Math.max(4, Math.min(this.statsMouseX + 12, RefitUiTransform.DESIGN_WIDTH - width - 4));
         int y = Math.max(4, Math.min(this.statsMouseY + 16, RefitUiTransform.DESIGN_HEIGHT - 36));
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, 1000);
+        graphics.pose().pushMatrix();
+        graphics.nextStratum();
         graphics.fill(x, y, x + width, y + 30, RefitUiStyle.TOOLTIP_SURFACE);
-        graphics.drawString(this.font, values, x + 6, y + 5, row.color(), false);
-        graphics.drawString(this.font, hint, x + 6, y + 17, RefitUiStyle.TOOLTIP_MUTED, false);
-        graphics.pose().popPose();
+        RefitPixelFont.text(graphics, this.font, values, x + 6, y + 5, row.color(), false);
+        RefitPixelFont.text(graphics, this.font, hint, x + 6, y + 17, RefitUiStyle.TOOLTIP_MUTED, false);
+        graphics.pose().popMatrix();
     }
 
-    private void drawComparisonBar(GuiGraphics graphics, int x, int y, Component label,
+    private void drawComparisonBar(GuiGraphicsExtractor graphics, int x, int y, Component label,
                                    RefitStatComparison.Row row, float nominalMax) {
-        graphics.drawString(this.font, trimToWidth(label.getString(), 68), x, y, RefitUiStyle.CONTENT_TEXT, false);
+        RefitPixelFont.text(graphics, this.font, trimToWidth(label.getString(), 68), x, y, RefitUiStyle.CONTENT_TEXT, false);
         int barX = x + 72;
         int barY = y + 4;
         int width = 292;
         // Share a scale between both builds, leaving room when content exceeds the usual range.
         float max = Math.max(nominalMax, Math.max(row.before(), row.after()) * 1.1F);
-        float before = Mth.clamp(row.before() / max, 0, 1);
-        float after = Mth.clamp(row.after() / max, 0, 1);
+        float before = Math.clamp(row.before() / max, 0, 1);
+        float after = Math.clamp(row.after() / max, 0, 1);
         if (row.lowerBetter()) {
             before = 1 - before;
             after = 1 - after;
@@ -834,11 +820,11 @@ public final class GunRefitScreen extends Screen {
             int marker = barX + Math.min(width - 1, currentEnd);
             graphics.fill(marker, barY - 1, marker + 1, barY + 6, RefitUiStyle.TEXT);
             String text = row.deltaText();
-            graphics.drawString(this.font, trimToWidth(text, 58), barX + width + 8, y, row.color(), false);
+            RefitPixelFont.text(graphics, this.font, trimToWidth(text, 58), barX + width + 8, y, row.color(), false);
         }
     }
 
-    private void renderDetailCards(GuiGraphics graphics, RefitAttachmentDetailLayout detail,
+    private void renderDetailCards(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout detail,
                                    List<GunDefinition.ModuleDefinition> modules, boolean canUnload, int mouseX, int mouseY) {
         this.detailModuleHitAreas.clear();
         this.detailRemoveHitArea = detail.removeCard();
@@ -866,15 +852,15 @@ public final class GunRefitScreen extends Screen {
         }
     }
 
-    private void renderDetailRemoveCard(GuiGraphics graphics, RefitAttachmentDetailLayout.Rect rect, boolean hover) {
+    private void renderDetailRemoveCard(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout.Rect rect, boolean hover) {
         graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), hover ? RefitUiStyle.SURFACE_HOVER : RefitUiStyle.SURFACE);
         drawDetailCardBorder(graphics, rect, hover ? RefitUiStyle.NEUTRAL_BORDER : RefitUiStyle.BORDER);
         drawActionIcon(graphics, REMOVE_ICON, rect.centerX(), rect.y() + 40, 36);
-        graphics.drawCenteredString(this.font, Component.translatable("gui.gwo.refit.unload"),
+        RefitPixelFont.centeredText(graphics, this.font, Component.translatable("gui.gwo.refit.unload"),
                 rect.centerX(), rect.bottom() - 30, RefitUiStyle.CARD_TEXT);
     }
 
-    private void renderDetailModuleCard(GuiGraphics graphics, RefitAttachmentDetailLayout.Rect rect,
+    private void renderDetailModuleCard(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout.Rect rect,
                                         GunDefinition.ModuleDefinition module, boolean selected, boolean hover,
                                         DetailModuleState state) {
         boolean enabled = state.enabled();
@@ -886,41 +872,40 @@ public final class GunRefitScreen extends Screen {
         int iconX = rect.centerX() - iconSize / 2;
         int iconY = rect.y() + 24;
         if (this.previewResources.imageReady(module.iconTexture())) {
-            graphics.blit(module.iconTexture(), iconX, iconY, iconSize, iconSize,
-                    0, 0, 16, 16, 16, 16);
+            graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, module.iconTexture(), iconX, iconY, 0, 0, iconSize, iconSize, 16, 16, 16, 16);
         } else {
             drawMissingResourceMarker(graphics, iconX, iconY, iconSize, RefitUiStyle.NEUTRAL_BORDER);
         }
         if (!GltfModelCache.failureReason(module.model(), false).isEmpty()) {
             drawMissingResourceMarker(graphics, rect.right() - 16, rect.y() + 5, 10, RefitUiStyle.MISSING_ERROR);
         }
-        graphics.drawString(this.font, trimToWidth(moduleLabel(module), rect.width() - 12),
+        RefitPixelFont.text(graphics, this.font, trimToWidth(moduleLabel(module), rect.width() - 12),
                 rect.x() + 6, rect.bottom() - 38, RefitUiStyle.CARD_TEXT, false);
         if (!enabled) {
             graphics.fill(rect.x(), rect.bottom() - 22, rect.right(), rect.bottom(), RefitUiStyle.ERROR_SURFACE);
-            graphics.drawString(this.font, trimToWidth(state.reason(), rect.width() - 12),
+            RefitPixelFont.text(graphics, this.font, trimToWidth(state.reason(), rect.width() - 12),
                     rect.x() + 6, rect.bottom() - 16, RefitUiStyle.ERROR_TEXT, false);
         } else if (selected) {
-            graphics.drawString(this.font, Component.literal("\u2713"), rect.x() + 6, rect.y() + 6,
+            RefitPixelFont.text(graphics, this.font, Component.literal("\u2713"), rect.x() + 6, rect.y() + 6,
                     RefitUiStyle.ACCENT, false);
             graphics.fill(rect.x(), rect.bottom() - 22, rect.right(), rect.bottom(), RefitUiStyle.EQUIPPED_SURFACE);
-            graphics.drawString(this.font, Component.translatable("gui.gwo.refit.equipped"),
+            RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.equipped"),
                     rect.x() + 6, rect.bottom() - 16, RefitUiStyle.TITLE, false);
         } else if (hover) {
             graphics.fill(rect.x(), rect.bottom() - 22, rect.right(), rect.bottom(), RefitUiStyle.PREVIEWING_SURFACE);
-            graphics.drawString(this.font, Component.translatable("gui.gwo.refit.previewing"),
+            RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.previewing"),
                     rect.x() + 6, rect.bottom() - 16, RefitUiStyle.TEXT, false);
         } else if (state.preflight().requiresConfirmation()) {
-            graphics.drawString(this.font, Component.translatable("gui.gwo.refit.conflict_badge"),
+            RefitPixelFont.text(graphics, this.font, Component.translatable("gui.gwo.refit.conflict_badge"),
                     rect.x() + 6, rect.bottom() - 16, RefitUiStyle.WARNING, false);
         }
     }
 
-    private void drawDetailCardBorder(GuiGraphics graphics, RefitAttachmentDetailLayout.Rect rect, int color) {
+    private void drawDetailCardBorder(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout.Rect rect, int color) {
         RefitUiStyle.outline(graphics, rect.x(), rect.y(), rect.right(), rect.bottom(), color);
     }
 
-    private static void drawMissingResourceMarker(GuiGraphics graphics, int x, int y, int size, int color) {
+    private static void drawMissingResourceMarker(GuiGraphicsExtractor graphics, int x, int y, int size, int color) {
         int thickness = Math.max(1, size / 8);
         for (int offset = 0; offset < size; offset++) {
             graphics.fill(x + offset, y + offset, x + offset + thickness, y + offset + thickness, color);
@@ -929,53 +914,32 @@ public final class GunRefitScreen extends Screen {
         }
     }
 
-    private void drawDetailArrow(GuiGraphics graphics, RefitAttachmentDetailLayout.Rect rect, int icon) {
+    private void drawDetailArrow(GuiGraphicsExtractor graphics, RefitAttachmentDetailLayout.Rect rect, int icon) {
         RefitUiStyle.surface(graphics, rect.x(), rect.y(), rect.right(), rect.bottom(),
                 true, false, rect.contains(this.statsMouseX, this.statsMouseY));
         drawActionIcon(graphics, icon, rect.centerX(), rect.centerY(), 30);
     }
 
-    private static void drawActionIcon(GuiGraphics graphics, int icon, int centerX, int centerY, int size) {
-        graphics.flush();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        graphics.blit(ACTION_ICONS, centerX - size / 2, centerY - size / 2, size, size,
-                icon * ICON_CELL, 0, ICON_CELL, ICON_CELL, 3 * ICON_CELL, ICON_CELL);
-        RenderSystem.disableBlend();
+    private static void drawActionIcon(GuiGraphicsExtractor graphics, int icon, int centerX, int centerY, int size) {
+        graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, ACTION_ICONS, centerX - size / 2, centerY - size / 2, icon * ICON_CELL, 0, size, size, ICON_CELL, ICON_CELL, 3 * ICON_CELL, ICON_CELL);
     }
 
-    private void renderPreviewGun(GuiGraphics graphics, float partialTick) {
+    private void renderPreviewGun(GuiGraphicsExtractor graphics, float partialTick) {
         if (this.definition == null || this.gunId == null) return;
         var receiver = GltfModelCache.getGunIfReady(this.definition.gltfModel());
         if (this.previewRenderObject == null || this.previewRenderObject.model() != receiver) {
             this.previewRenderObject = buildPreviewRenderObject();
         }
         if (this.previewRenderObject == null) return;
-        PoseStack poseStack = graphics.pose();
-        poseStack.pushPose();
-        poseStack.translate(RefitUiTransform.DESIGN_WIDTH * 0.46F, RefitUiTransform.DESIGN_HEIGHT * 0.46F, 360.0F);
-        poseStack.scale(8.0F, -8.0F, 8.0F);
-        poseStack.mulPose(new Quaternionf().rotationY((float) Math.PI));
-        this.previewCamera.begin(poseStack, previewFocusSlot(), this.previewUnits);
-        RenderSystem.enableDepthTest();
-        RenderSystem.enableBlend();
-        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        try {
-            PREVIEW_RENDERER.renderModifyScreen(this.previewStack, this.previewRenderObject, poseStack, buffers,
-                    0x00F000F0, OverlayTexture.NO_OVERLAY, partialTick, this.previewCamera);
-            buffers.endBatch();
-        } finally {
-            RenderSystem.disableBlend();
-            RenderSystem.disableDepthTest();
-            poseStack.popPose();
-        }
+        RefitPreviewRenderer.extract(graphics, previewStack, previewRenderObject, previewCamera,
+                previewFocusSlot(), previewUnits, partialTick);
     }
 
     private String previewFocusSlot() {
         return this.mode == ScreenMode.DETAIL && !AMMO_SLOT.equals(this.selectedSlot) ? safe(this.selectedSlot) : "";
     }
 
-    private ResourceLocation featuredAmmo(RefitAttachmentDetailLayout detail, List<ResourceLocation> ammunition,
+    private Identifier featuredAmmo(RefitAttachmentDetailLayout detail, List<Identifier> ammunition,
                                          int mouseX, int mouseY) {
         int capacity = Math.max(1, detail.pageCapacity());
         int start = Math.min(ammunition.size(), this.detailPage * capacity);
@@ -986,12 +950,12 @@ public final class GunRefitScreen extends Screen {
         return GunAmmoResolver.selectedAmmo(this.previewStack, this.definition);
     }
 
-    private List<ResourceLocation> compatibleAmmo() {
+    private List<Identifier> compatibleAmmo() {
         if (this.definition == null) return List.of();
         return GunAmmoResolver.compatibleAmmo(this.previewStack, this.definition);
     }
 
-    private int ammoInventoryCount(ResourceLocation ammoId) {
+    private int ammoInventoryCount(Identifier ammoId) {
         LocalPlayer player = Minecraft.getInstance().player;
         return GunPlayerModePolicy.matchingAmmoCount(player, ammoId);
     }
@@ -1003,17 +967,17 @@ public final class GunRefitScreen extends Screen {
         return Math.max(1, GunData.capacity(this.previewStack));
     }
 
-    private void renderAmmoIcon(GuiGraphics graphics, ResourceLocation ammoId,
+    private void renderAmmoIcon(GuiGraphicsExtractor graphics, Identifier ammoId,
                                 AmmoDefinition ammunition, int x, int y, int size) {
         if (ammoId == null || ammunition == null || size <= 0) return;
         ItemStack stack = new ItemStack(GwoMod.AMMO.get());
         GunData.initializeContentItem(stack, ammoId, ammunition.displayName().getString(), ammunition.modelData());
         float scale = size / 16.0F;
-        graphics.pose().pushPose();
-        graphics.pose().translate(x, y, 20.0F);
-        graphics.pose().scale(scale, scale, 1.0F);
-        graphics.renderItem(stack, 0, 0);
-        graphics.pose().popPose();
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(x, y);
+        graphics.pose().scale(scale, scale);
+        graphics.item(stack, 0, 0);
+        graphics.pose().popMatrix();
     }
 
     private static String multiplier(float value) {
@@ -1028,7 +992,7 @@ public final class GunRefitScreen extends Screen {
     private boolean availableToSurvivalPlayer(LocalPlayer player, GunDefinition.ModuleDefinition module) {
         if (!RefitInventoryTransaction.requiresInventoryItem(module)) return true;
         if (this.workingUnits.stream().anyMatch(unit -> module.id().equals(unit.moduleId()))) return true;
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (stack.is(GwoMod.ATTACHMENT.get())
                     && GunData.matchesAttachment(stack, this.gunId, module)) {
                 return true;
@@ -1139,14 +1103,14 @@ public final class GunRefitScreen extends Screen {
     private void commitWorkingUnits(RefitSoundEvent sound) {
         this.pendingCommitRequestId = ClientGunActionSequences.next(this.sourceIdentity);
         this.soundFeedback.submitModules(this.pendingCommitRequestId, sound);
-        PacketDistributor.sendToServer(new ModPayloads.CommitModuleTreePayload(
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ModPayloads.CommitModuleTreePayload(
                 this.sourceIdentity, this.pendingCommitRequestId, ModuleTree.write(this.workingUnits)));
     }
 
-    private void commitAmmo(ResourceLocation ammoId) {
+    private void commitAmmo(Identifier ammoId) {
         if (ammoId == null) return;
-        ResourceLocation currentAmmoId = GunData.loadedAmmoType(this.previewStack);
-        ResourceLocation selectedAmmoId = GunAmmoResolver.selectedAmmo(this.previewStack, this.definition);
+        Identifier currentAmmoId = GunData.loadedAmmoType(this.previewStack);
+        Identifier selectedAmmoId = GunAmmoResolver.selectedAmmo(this.previewStack, this.definition);
         int currentLoaded = GunData.ammo(this.previewStack);
         if (ammoId.equals(selectedAmmoId)) {
             this.message = Component.translatable("gui.gwo.refit.ammo.already_selected").getString();
@@ -1164,7 +1128,7 @@ public final class GunRefitScreen extends Screen {
         applyPreviewModules(this.workingUnits, "working");
         this.pendingAmmoRequestId = ClientGunActionSequences.next(this.sourceIdentity);
         this.soundFeedback.submitAmmo(this.pendingAmmoRequestId);
-        PacketDistributor.sendToServer(new ModPayloads.RefitAmmoPayload(
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ModPayloads.RefitAmmoPayload(
                 this.sourceIdentity, this.pendingAmmoRequestId, ammoId.toString()));
         this.message = "";
         this.refreshWidgets();
@@ -1173,7 +1137,7 @@ public final class GunRefitScreen extends Screen {
     public static void handleCommitModuleTreeResponse(String identityId, long requestId,
                                                       CompoundTag data, boolean success, String message) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.screen instanceof GunRefitScreen screen) {
+        if (minecraft.gui.screen() instanceof GunRefitScreen screen) {
             if (!screen.sourceIdentity.equals(identityId)
                     || requestId != screen.pendingCommitRequestId) return;
             screen.syncFromCommitResponse(data, success, message);
@@ -1184,7 +1148,7 @@ public final class GunRefitScreen extends Screen {
     public static void handleRefitAmmoResponse(String identityId, long requestId,
                                                CompoundTag data, boolean success, String message) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.screen instanceof GunRefitScreen screen) {
+        if (minecraft.gui.screen() instanceof GunRefitScreen screen) {
             if (!screen.sourceIdentity.equals(identityId)
                     || requestId != screen.pendingAmmoRequestId) return;
             screen.syncFromCommitResponse(data, success, message);
@@ -1197,7 +1161,7 @@ public final class GunRefitScreen extends Screen {
 
     private void syncFromCommitResponse(CompoundTag data, boolean success, String responseMessage) {
         if (data != null && !data.isEmpty()) {
-            ListTag modules = data.getList(IGunModule.MODULES_KEY, Tag.TAG_COMPOUND).copy();
+            ListTag modules = data.getListOrEmpty(IGunModule.MODULES_KEY).copy();
             this.workingUnits.clear();
             this.workingUnits.addAll(ModuleTree.read(modules));
             GunData.fullSyncFromServer(this.previewStack, data);
@@ -1289,7 +1253,7 @@ public final class GunRefitScreen extends Screen {
                                        RefitAttachmentDetailLayout.Rect rect,
                                        DetailModuleState state) {}
 
-    private record AmmoHitArea(ResourceLocation ammoId, RefitAttachmentDetailLayout.Rect rect, boolean enabled) {}
+    private record AmmoHitArea(Identifier ammoId, RefitAttachmentDetailLayout.Rect rect, boolean enabled) {}
 
     private enum ScreenMode {
         OVERVIEW,

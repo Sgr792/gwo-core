@@ -7,7 +7,7 @@ import com.sgr792.gwo.content.GunDefinition.*;
 import com.sgr792.gwo.item.FireMode;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.List;
 
@@ -62,7 +62,7 @@ final class GunDefinitionParser {
                 decimal(json, "charge_damage_bonus", 15.0F, 0.0F, 1000.0F),
                 List.copyOf(modes),
                 json.has("gltf_model")
-                        ? ResourceLocation.tryParse(json.get("gltf_model").getAsString())
+                        ? Identifier.tryParse(json.get("gltf_model").getAsString())
                         : null,
                 resourceList(json, "animation_sources"),
                 resource(json, "texture"),

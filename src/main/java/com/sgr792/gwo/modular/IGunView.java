@@ -4,11 +4,11 @@ import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.item.FireMode;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 public interface IGunView {
-    ResourceLocation contentId(ItemStack stack);
+    Identifier contentId(ItemStack stack);
     GunDefinition definition(ItemStack stack);
     int getAmmoLeft(ItemStack stack);
     int getAmmoCapacity(ItemStack stack);

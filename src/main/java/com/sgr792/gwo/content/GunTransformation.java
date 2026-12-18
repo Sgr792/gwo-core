@@ -1,7 +1,7 @@
 package com.sgr792.gwo.content;
 
 import com.sgr792.gwo.item.GunData;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import java.util.Objects;
 import java.util.function.Function;
@@ -10,10 +10,10 @@ import java.util.function.Function;
 public final class GunTransformation {
     private GunTransformation() {}
 
-    public static GunDefinition target(ResourceLocation sourceId, GunDefinition source,
-                                       Function<ResourceLocation, GunDefinition> lookup) {
+    public static GunDefinition target(Identifier sourceId, GunDefinition source,
+                                       Function<Identifier, GunDefinition> lookup) {
         if (source == null || source.transformation() == null || source.isMeleeWeapon()) return null;
-        ResourceLocation targetId = source.transformation().target();
+        Identifier targetId = source.transformation().target();
         if (targetId.equals(sourceId)) return null;
         GunDefinition target = lookup.apply(targetId);
         if (target == null || target.isMeleeWeapon() || target.transformation() == null
@@ -30,7 +30,7 @@ public final class GunTransformation {
     }
 
     public static boolean transform(ItemStack stack, long nowMs) {
-        ResourceLocation id = GunData.contentId(stack);
+        Identifier id = GunData.contentId(stack);
         GunDefinition source = WeaponContentRegistry.get(id);
         GunDefinition target = target(id, source, WeaponContentRegistry::get);
         if (target == null || nowMs < GunData.transformationReadyAtMs(stack)) return false;
@@ -43,7 +43,7 @@ public final class GunTransformation {
         String identity = GunData.identityId(before);
         if (identity.isBlank() || !identity.equals(GunData.identityId(after))
                 || before.getItem() != after.getItem()) return false;
-        ResourceLocation sourceId = GunData.contentId(before);
+        Identifier sourceId = GunData.contentId(before);
         GunDefinition source = WeaponContentRegistry.get(sourceId);
         return source != null && source.transformation() != null
                 && source.transformation().target().equals(GunData.contentId(after))

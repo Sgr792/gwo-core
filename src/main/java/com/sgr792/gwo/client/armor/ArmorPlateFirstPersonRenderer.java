@@ -1,5 +1,7 @@
 package com.sgr792.gwo.client.armor;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import static com.sgr792.gwo.client.camera.GunCameraRig.eulerXYZ;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -16,25 +18,25 @@ import com.sgr792.gwo.client.render.gpu.GltfRenderMaterial;
 import com.sgr792.gwo.compat.IrisCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.resources.PlayerSkin;
-import net.minecraft.resources.ResourceLocation;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 public final class ArmorPlateFirstPersonRenderer {
-    private static final ResourceLocation MODEL = id("gltf/equipment/armor.glb");
-    private static final ResourceLocation DIFFUSE = id("textures/equipment/armor.png");
-    private static final ResourceLocation NORMAL = id("textures/equipment/armor_n.png");
-    private static final ResourceLocation SPECULAR = id("textures/equipment/armor_s.png");
+    private static final Identifier MODEL = id("gltf/equipment/armor.glb");
+    private static final Identifier DIFFUSE = id("textures/equipment/armor.png");
+    private static final Identifier NORMAL = id("textures/equipment/armor_n.png");
+    private static final Identifier SPECULAR = id("textures/equipment/armor_s.png");
     private static GunAnimationCache.AnimationSet animations;
 
     private ArmorPlateFirstPersonRenderer() {
     }
 
-    public static void render(PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+    public static void render(PoseStack poseStack, GwoGeometryBatch buffers, int packedLight,
                               float partialTick) {
         GltfModelCache.BakedGltfModel model = GltfModelCache.get(MODEL);
         if (model == null || model.isEmpty() || model.boneMeshModel() == null) return;
@@ -44,7 +46,7 @@ public final class ArmorPlateFirstPersonRenderer {
         if (animation == null && nativePose == null) return;
 
         poseStack.pushPose();
-        poseStack.mulPose(new Quaternionf().rotationXYZ(0.0F, (float) Math.toRadians(90.0F), 0.0F));
+        poseStack.rotate(new Quaternionf().rotationXYZ(0.0F, (float) Math.toRadians(90.0F), 0.0F));
         poseStack.scale(0.075F, 0.075F, 0.075F);
         // The animated camera delta is applied to Minecraft's camera separately. Invert
         // the same current marker here so the authored hand/plate scene stays stable.
@@ -66,8 +68,8 @@ public final class ArmorPlateFirstPersonRenderer {
                     animation::global, (bone, mesh) -> !anyArmMesh(mesh));
 
             if (Minecraft.getInstance().player instanceof AbstractClientPlayer player) {
-                ResourceLocation skin = player.getSkin().texture();
-                boolean slim = player.getSkin().model() == PlayerSkin.Model.SLIM;
+                Identifier skin = player.getSkin().body().texturePath();
+                boolean slim = player.getSkin().model() == net.minecraft.world.entity.player.PlayerModelType.SLIM;
                 GltfRenderMaterial skinMaterial = GltfRenderMaterial.of(skin);
                 if (nativePose != null) {
                     if (!BufferedGltfModelRenderer.renderNativeSurfaces(model, skinMaterial, nativePose,
@@ -75,7 +77,7 @@ public final class ArmorPlateFirstPersonRenderer {
                         throw new IllegalStateException("Native armor arm draw unavailable");
                 } else BufferedGltfModelRenderer.renderBoneMatrices(model, skinMaterial, poseStack.last().pose(),
                         packedLight, animation::global,
-                        (bone, mesh) -> armMesh(mesh, slim), RenderType.entityCutoutNoCull(skin));
+                        (bone, mesh) -> armMesh(mesh, slim), RenderTypes.entityCutout(skin));
             }
         } finally {
             BufferedGltfModelRenderer.setRenderPass(oldPass);
@@ -83,16 +85,14 @@ public final class ArmorPlateFirstPersonRenderer {
         }
     }
 
-    public static void renderCameraSpace(MultiBufferSource buffers, int packedLight, float partialTick) {
+    public static void renderCameraSpace(GwoGeometryBatch buffers, int packedLight, float partialTick) {
         PoseStack poseStack = new PoseStack();
         RenderSystem.getModelViewStack().pushMatrix();
         RenderSystem.getModelViewStack().set(poseStack.last().pose());
-        RenderSystem.applyModelViewMatrix();
         try {
             render(poseStack, buffers, packedLight, partialTick);
         } finally {
             RenderSystem.getModelViewStack().popMatrix();
-            RenderSystem.applyModelViewMatrix();
         }
     }
 
@@ -155,7 +155,7 @@ public final class ArmorPlateFirstPersonRenderer {
                 || lower.contains("l_slim") || lower.contains("r_slim");
     }
 
-    private static ResourceLocation id(String path) {
-        return ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, path);
+    private static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, path);
     }
 }

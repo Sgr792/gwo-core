@@ -17,7 +17,7 @@ import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
@@ -46,7 +46,7 @@ public final class ClientModuleTreeCache {
             return Snapshot.EMPTY;
         }
         // Borrow only for scalar key reads; never retain or mutate the CustomData-owned tag.
-        return get(stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).getUnsafe(),
+        return get(stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag(),
                 RenderPreparationOptions.moduleCache());
     }
 
@@ -61,15 +61,15 @@ public final class ClientModuleTreeCache {
             if (cached != null) CACHE.remove(key);
         }
         if (copyOnMiss) data = data.copy();
-        List<ModuleTree.Unit> units = ModuleTree.read(data.getList(IGunModule.MODULES_KEY, Tag.TAG_COMPOUND));
-        GunDefinition definition = WeaponContentRegistry.get(resourceId(data.getString("ContentId")));
-        ResourceLocation ammoId = resourceId(data.getString("LoadedAmmoId"));
-        if (ammoId == null) ammoId = resourceId(data.getString("SelectedAmmoId"));
+        List<ModuleTree.Unit> units = ModuleTree.read(data.getListOrEmpty(IGunModule.MODULES_KEY));
+        GunDefinition definition = WeaponContentRegistry.get(resourceId(data.getStringOr("ContentId", "")));
+        Identifier ammoId = resourceId(data.getStringOr("LoadedAmmoId", ""));
+        if (ammoId == null) ammoId = resourceId(data.getStringOr("SelectedAmmoId", ""));
         units = withAmmoInspectionModule(units, key.rootNodeId(), definition, AmmoContentRegistry.get(ammoId));
         Snapshot snapshot = Snapshot.of(key.rootNodeId(), units);
         synchronized (CACHE) {
             CACHE.put(key, new Entry(snapshot, structuralFingerprint(data),
-                    data.getInt(IGunModule.MODIFY_ID_KEY)));
+                    data.getIntOr(IGunModule.MODIFY_ID_KEY, 0)));
         }
         return snapshot;
     }
@@ -87,30 +87,30 @@ public final class ClientModuleTreeCache {
         }
     }
 
-    private static ResourceLocation resourceId(String value) {
-        return value.isBlank() ? null : ResourceLocation.tryParse(value);
+    private static Identifier resourceId(String value) {
+        return value.isBlank() ? null : Identifier.tryParse(value);
     }
 
     static CacheKey cacheKey(CompoundTag data) {
         if (data == null) {
             return new CacheKey("", "", 0, "");
         }
-        int moduleTreeRevision = Math.max(0, data.getInt(IGunModule.MODULE_TREE_REVISION_KEY));
-        String rootNodeId = data.getString(IGunModule.ROOT_NODE_ID_KEY);
+        int moduleTreeRevision = Math.max(0, data.getIntOr(IGunModule.MODULE_TREE_REVISION_KEY, 0));
+        String rootNodeId = data.getStringOr(IGunModule.ROOT_NODE_ID_KEY, "");
         if (rootNodeId.isBlank()) {
-            rootNodeId = data.getString("ContentId");
+            rootNodeId = data.getStringOr("ContentId", "");
         }
-        String identityId = data.getString(IGunModule.IDENTITY_ID_KEY);
+        String identityId = data.getStringOr(IGunModule.IDENTITY_ID_KEY, "");
         if (identityId.isBlank()) {
             identityId = rootNodeId;
         }
-        String visualAmmoId = data.getString("LoadedAmmoId");
-        if (visualAmmoId.isBlank()) visualAmmoId = data.getString("SelectedAmmoId");
+        String visualAmmoId = data.getStringOr("LoadedAmmoId", "");
+        if (visualAmmoId.isBlank()) visualAmmoId = data.getStringOr("SelectedAmmoId", "");
         return new CacheKey(identityId, rootNodeId, moduleTreeRevision, visualAmmoId);
     }
 
     private static int structuralFingerprint(CompoundTag data) {
-        return data.getList(IGunModule.MODULES_KEY, Tag.TAG_COMPOUND).hashCode();
+        return data.getListOrEmpty(IGunModule.MODULES_KEY).hashCode();
     }
 
     static List<ModuleTree.Unit> withAmmoInspectionModule(List<ModuleTree.Unit> source,
@@ -162,7 +162,7 @@ public final class ClientModuleTreeCache {
         }
 
         private boolean isValid(CompoundTag data) {
-            int currentModifyId = data.getInt(IGunModule.MODIFY_ID_KEY);
+            int currentModifyId = data.getIntOr(IGunModule.MODIFY_ID_KEY, 0);
             if (currentModifyId == observedModifyId) {
                 return true;
             }

@@ -24,7 +24,7 @@ import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackSelectionConfig;
 import net.minecraft.server.packs.PackType;
@@ -47,14 +47,14 @@ public final class ExternalContentPacks {
     private static final PackSelectionConfig ALWAYS_ENABLED =
             new PackSelectionConfig(true, Pack.Position.TOP, false);
 
-    private static volatile Map<ResourceLocation, String> weaponSources = Map.of();
-    private static volatile Map<ResourceLocation, String> ammoSources = Map.of();
+    private static volatile Map<Identifier, String> weaponSources = Map.of();
+    private static volatile Map<Identifier, String> ammoSources = Map.of();
 
-    public static String weaponSource(ResourceLocation id) {
+    public static String weaponSource(Identifier id) {
         return id == null ? null : weaponSources.get(id);
     }
 
-    public static String ammoSource(ResourceLocation id) {
+    public static String ammoSource(Identifier id) {
         return id == null ? null : ammoSources.get(id);
     }
 
@@ -117,30 +117,30 @@ public final class ExternalContentPacks {
     private enum Section { WEAPONS, AMMO, RECIPES }
 
     static final class PackIndex {
-        final Map<ResourceLocation, WeaponDefinition> weapons = new HashMap<>();
-        final Map<ResourceLocation, AmmoDefinition> ammo = new HashMap<>();
+        final Map<Identifier, WeaponDefinition> weapons = new HashMap<>();
+        final Map<Identifier, AmmoDefinition> ammo = new HashMap<>();
         final Map<String, JsonObject> recipes = new LinkedHashMap<>();
-        final Map<ResourceLocation, String> weaponSources = new HashMap<>();
-        final Map<ResourceLocation, String> ammoSources = new HashMap<>();
+        final Map<Identifier, String> weaponSources = new HashMap<>();
+        final Map<Identifier, String> ammoSources = new HashMap<>();
     }
 
     static PackIndex scanAll() throws IOException {
         return scan(discoverPackPaths(), java.util.EnumSet.allOf(Section.class));
     }
 
-    public static Map<ResourceLocation, WeaponDefinition> scanDefinitions() throws IOException {
+    public static Map<Identifier, WeaponDefinition> scanDefinitions() throws IOException {
         var index = scan(discoverPackPaths(), Set.of(Section.WEAPONS));
         weaponSources = Map.copyOf(index.weaponSources);
         return index.weapons;
     }
 
-    public static Map<ResourceLocation, AmmoDefinition> scanAmmoDefinitions() throws IOException {
+    public static Map<Identifier, AmmoDefinition> scanAmmoDefinitions() throws IOException {
         var index = scan(discoverPackPaths(), Set.of(Section.AMMO));
         ammoSources = Map.copyOf(index.ammoSources);
         return index.ammo;
     }
 
-    static void installSources(Map<ResourceLocation, String> weapons, Map<ResourceLocation, String> ammo) {
+    static void installSources(Map<Identifier, String> weapons, Map<Identifier, String> ammo) {
         weaponSources = Map.copyOf(weapons);
         ammoSources = Map.copyOf(ammo);
     }
@@ -166,16 +166,16 @@ public final class ExternalContentPacks {
                     String source = isZipPack(path) ? name.substring(0, name.length() - 4) : name;
                     if (sections.contains(Section.RECIPES)) scanRecipes(path, files, index.recipes);
                     if (sections.contains(Section.WEAPONS)) {
-                        Map<ResourceLocation, WeaponDefinition> definitions = new HashMap<>();
+                        Map<Identifier, WeaponDefinition> definitions = new HashMap<>();
                         scanPack(path, files, definitions);
                         index.weapons.putAll(definitions);
-                        for (ResourceLocation id : definitions.keySet()) index.weaponSources.put(id, source);
+                        for (Identifier id : definitions.keySet()) index.weaponSources.put(id, source);
                     }
                     if (sections.contains(Section.AMMO)) {
-                        Map<ResourceLocation, AmmoDefinition> definitions = new HashMap<>();
+                        Map<Identifier, AmmoDefinition> definitions = new HashMap<>();
                         scanAmmoPack(path, files, definitions);
                         index.ammo.putAll(definitions);
-                        for (ResourceLocation id : definitions.keySet()) index.ammoSources.put(id, source);
+                        for (Identifier id : definitions.keySet()) index.ammoSources.put(id, source);
                     }
                     ContentPackDiagnostics.retainDefinitionPaths(path, files.paths());
                     ContentPackDiagnostics.resolved(path, ContentPackDiagnostics.Stage.INDEX, null);
@@ -201,12 +201,12 @@ public final class ExternalContentPacks {
         }
     }
 
-    private static void scanAmmoPack(Path pack, PackFiles files, Map<ResourceLocation, AmmoDefinition> definitions) {
+    private static void scanAmmoPack(Path pack, PackFiles files, Map<Identifier, AmmoDefinition> definitions) {
         for (String path : files.paths()) {
             if (!isSimpleAmmoDefinition(path)) continue;
             try {
                 JsonObject json = files.json(path);
-                ResourceLocation id = idFromSimpleDefinition(path, json, "bullets/");
+                Identifier id = idFromSimpleDefinition(path, json, "bullets/");
                 if (id != null) definitions.put(id, AmmoDefinition.fromJson(id, json));
                 ContentPackDiagnostics.resolved(pack, ContentPackDiagnostics.Stage.DEFINITION, path);
             } catch (Exception exception) {
@@ -215,7 +215,7 @@ public final class ExternalContentPacks {
         }
     }
 
-    private static void scanPack(Path pack, PackFiles files, Map<ResourceLocation, WeaponDefinition> definitions) {
+    private static void scanPack(Path pack, PackFiles files, Map<Identifier, WeaponDefinition> definitions) {
         var templates = new ModuleTemplates(files);
         for (String path : files.paths()) {
             try {
@@ -228,7 +228,7 @@ public final class ExternalContentPacks {
                         catch (IOException error) { throw new IllegalArgumentException("Cannot read animation script " + script, error); }
                     });
                     templates.mergeInto(json);
-                    ResourceLocation id = idFromSimpleDefinition(path, json, kind.folder);
+                    Identifier id = idFromSimpleDefinition(path, json, kind.folder);
                     if (id != null) {
                         WeaponDefinition definition = kind == WeaponKind.FIREARM
                                 ? FirearmDefinition.fromJson(json)
@@ -395,15 +395,15 @@ public final class ExternalContentPacks {
                 && normalized.indexOf('/', "bullets/".length()) < 0;
     }
 
-    private static ResourceLocation idFromSimpleDefinition(String path, JsonObject json, String folder) {
+    private static Identifier idFromSimpleDefinition(String path, JsonObject json, String folder) {
         if (json.has("id")) {
-            ResourceLocation explicit = ResourceLocation.tryParse(json.get("id").getAsString());
+            Identifier explicit = Identifier.tryParse(json.get("id").getAsString());
             if (explicit != null) return explicit;
         }
         String normalized = path.replace('\\', '/');
         String fileName = normalized.substring(folder.length(), normalized.length() - ".json".length());
         String namespace = json.has("namespace") ? json.get("namespace").getAsString() : "gwo";
-        return ResourceLocation.tryBuild(namespace, fileName);
+        return Identifier.tryBuild(namespace, fileName);
     }
 
     private enum WeaponKind {
@@ -423,8 +423,8 @@ public final class ExternalContentPacks {
             Files.writeString(minecraftMeta, """
                     {
                       "pack": {
-                        "pack_format": 48,
-                        "supported_formats": [34, 48],
+                        "min_format": 104,
+                        "max_format": 129,
                         "description": "gwo folder content pack"
                       }
                     }
@@ -651,12 +651,12 @@ public final class ExternalContentPacks {
         return null;
     }
 
-    public static List<ResourceLocation> declaredSounds() throws IOException {
+    public static List<Identifier> declaredSounds() throws IOException {
         return declaredSounds(discoverPackPaths());
     }
 
-    static List<ResourceLocation> declaredSounds(List<Path> packs) {
-        Set<ResourceLocation> sounds = new java.util.LinkedHashSet<>();
+    static List<Identifier> declaredSounds(List<Path> packs) {
+        Set<Identifier> sounds = new java.util.LinkedHashSet<>();
         for (Path pack : packs) {
             try (PackFiles files = packFiles(pack)) {
                 for (String path : files.paths()) {
@@ -669,7 +669,7 @@ public final class ExternalContentPacks {
                         if (declarations == null) continue;
                         String namespace = parts[1];
                         declarations.entrySet().forEach(entry -> {
-                            ResourceLocation id = ResourceLocation.tryBuild(namespace, entry.getKey());
+                            Identifier id = Identifier.tryBuild(namespace, entry.getKey());
                             if (id != null) sounds.add(id);
                         });
                         ContentPackDiagnostics.resolved(pack, ContentPackDiagnostics.Stage.SOUND, path);
@@ -738,11 +738,11 @@ public final class ExternalContentPacks {
                                     // Reject obsolete encrypted and malformed ZIPs in the resource picker too.
                                     if (ignored instanceof PortableFiles) {
                                         selectedResources = new Pack.ResourcesSupplier() {
-                                            @Override public net.minecraft.server.packs.PackResources openPrimary(PackLocationInfo info) {
+                                            @Override public net.minecraft.server.packs.PackResources openMetadata(PackLocationInfo info) {
                                                 return new PortablePackResources(info, path);
                                             }
-                                            @Override public net.minecraft.server.packs.PackResources openFull(PackLocationInfo info, Pack.Metadata metadata) {
-                                                return new PortablePackResources(info, path);
+                                            @Override public java.util.stream.Stream<net.minecraft.server.packs.PackResources> openResources(PackLocationInfo info, Pack.Metadata metadata) {
+                            return java.util.stream.Stream.of(new PortablePackResources(info, path));
                                             }
                                         };
                                     }
@@ -767,11 +767,11 @@ public final class ExternalContentPacks {
                     PackLocationInfo info = new PackLocationInfo("gwo/ammo_icon_index",
                             Component.literal("GWO ammunition icon index"), PackSource.DEFAULT, Optional.empty());
                     Pack.ResourcesSupplier supplier = new Pack.ResourcesSupplier() {
-                        @Override public net.minecraft.server.packs.PackResources openPrimary(PackLocationInfo location) {
+                        @Override public net.minecraft.server.packs.PackResources openMetadata(PackLocationInfo location) {
                             return new AmmoIconPackResources(location, ammoIconModel());
                         }
-                        @Override public net.minecraft.server.packs.PackResources openFull(PackLocationInfo location, Pack.Metadata metadata) {
-                            return new AmmoIconPackResources(location, ammoIconModel());
+                        @Override public java.util.stream.Stream<net.minecraft.server.packs.PackResources> openResources(PackLocationInfo location, Pack.Metadata metadata) {
+                            return java.util.stream.Stream.of(new AmmoIconPackResources(location, ammoIconModel()));
                         }
                     };
                     Pack index = Pack.readMetaAndCreate(info, supplier, type,
@@ -798,7 +798,8 @@ public final class ExternalContentPacks {
         for (Path path : packs) {
             try (PackFiles files = packFiles(path)) {
                 Map<Integer, String> combined = new java.util.TreeMap<>(icons);
-                AmmoIconModels.collect(files, combined);
+                String pathInPack = "assets/gwo/models/item/ammo.json";
+                if (files.exists(pathInPack)) AmmoIconModels.collect(files.json(pathInPack), combined);
                 icons = combined;
                 ContentPackDiagnostics.resolved(path, ContentPackDiagnostics.Stage.ICON, "assets/gwo/models/item/ammo.json");
             } catch (IOException | RuntimeException exception) {
@@ -831,7 +832,7 @@ public final class ExternalContentPacks {
             }
         }
 
-        default Optional<Set<String>> modelNames(ResourceLocation model) {
+        default Optional<Set<String>> modelNames(Identifier model) {
             for (String path : modelPaths(model)) {
                 if (!exists(path)) continue;
                 try {
@@ -844,7 +845,7 @@ public final class ExternalContentPacks {
             return Optional.empty();
         }
 
-        private static List<String> modelPaths(ResourceLocation model) {
+        private static List<String> modelPaths(Identifier model) {
             if (model == null) return List.of();
             String base = "assets/" + model.getNamespace() + "/" + model.getPath();
             String normalized = base.replace('\\', '/');

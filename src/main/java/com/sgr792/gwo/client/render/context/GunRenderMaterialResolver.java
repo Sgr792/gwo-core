@@ -2,7 +2,7 @@ package com.sgr792.gwo.client.render.context;
 
 import com.sgr792.gwo.client.render.gpu.GltfRenderMaterial;
 import com.sgr792.gwo.content.GunDefinition;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Resolves the receiver material without owning shader or draw-call policy. */
 public final class GunRenderMaterialResolver {
@@ -19,7 +19,7 @@ public final class GunRenderMaterialResolver {
         return fromDefinition(context.definition(), context.texture());
     }
 
-    public static GltfRenderMaterial fromDefinition(GunDefinition definition, ResourceLocation texture) {
+    public static GltfRenderMaterial fromDefinition(GunDefinition definition, Identifier texture) {
         return new GltfRenderMaterial(texture,
                 definition.gltfNormalTexture(), definition.gltfSpecularTexture(),
                 definition.gltfRoughnessTexture(), definition.gltfMetallicTexture(),

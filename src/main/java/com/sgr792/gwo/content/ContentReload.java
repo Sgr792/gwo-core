@@ -6,16 +6,16 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
 
 /** Prepare all three registries before publishing any changes on the game thread. */
 public final class ContentReload extends SimplePreparableReloadListener<ContentReload.Snapshot> {
-    public record Snapshot(Map<ResourceLocation, WeaponDefinition> weapons,
-                           Map<ResourceLocation, AmmoDefinition> ammo, List<WorkbenchRecipe> recipes,
-                           Map<ResourceLocation, String> weaponSources, Map<ResourceLocation, String> ammoSources) {
+    public record Snapshot(Map<Identifier, WeaponDefinition> weapons,
+                           Map<Identifier, AmmoDefinition> ammo, List<WorkbenchRecipe> recipes,
+                           Map<Identifier, String> weaponSources, Map<Identifier, String> ammoSources) {
         public int install() {
             WeaponContentRegistry.install(weapons);
             AmmoContentRegistry.installBootstrapDefinitions(ammo);

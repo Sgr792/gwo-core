@@ -6,7 +6,9 @@
   "automatic_culling": false,
   "emissive_ambient": false,
   "textures": {
-    "particle": "gwo:item/training_dummy_plate"
+    "plate": "gwo:block/training_dummy_plate",
+    "plate_e": "gwo:block/training_dummy_plate_e",
+    "particle": "gwo:block/training_dummy_plate"
   },
   "visibility": {
     "base": false,

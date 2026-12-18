@@ -1,6 +1,15 @@
+// Shadow's bundled ASM predates Java 25 class files. Use one ASM version
+// across the plugin classpath so relocation also handles major version 69.
+buildscript {
+    repositories { mavenCentral() }
+    dependencies {
+        classpath 'org.ow2.asm:asm-commons:9.10.1'
+    }
+}
+
 plugins {
     id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.141'
+    id 'net.neoforged.moddev' version '2.0.150'
     id 'com.gradleup.shadow' version '9.0.0-beta14'
     id 'idea'
 }
@@ -15,8 +24,8 @@ base {
     archivesName = 'gwo'
 }
 
-// Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+// Mojang ships Java 25 to end users in 26.4.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 sourceSets.main.java.srcDir('src/mediaRuntime/java')
 sourceSets.main.resources {
@@ -42,10 +51,6 @@ neoForge {
     // Specify the version of NeoForge to use.
     version = project.neo_version
 
-    parchment {
-        mappingsVersion = project.parchment_mappings_version
-        minecraftVersion = project.parchment_minecraft_version
-    }
 
     runs {
         client {
@@ -70,8 +75,6 @@ neoForge {
 configurations {
     runtimeClasspath.extendsFrom localRuntime
     jmeBundled
-    // NeoForge 1.21.1 dev runs do not discover ordinary Java libraries as mods.
-    additionalRuntimeClasspath.extendsFrom jmeBundled
     shadowBundled {
         extendsFrom jmeBundled
     }
@@ -80,7 +83,6 @@ configurations {
 dependencies {
     implementation 'org.luaj:luaj-jse:3.0.1'
     shadowBundled 'org.luaj:luaj-jse:3.0.1'
-    additionalRuntimeClasspath 'org.luaj:luaj-jse:3.0.1'
 
     jmeBundled('org.jmonkeyengine:jme3-core:3.9.0-stable') {
         exclude group: 'com.google.code.gson', module: 'gson'
@@ -101,7 +103,6 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             minecraft_version      : minecraft_version,
             minecraft_version_range: minecraft_version_range,
             neo_version            : neo_version,
-            loader_version_range   : loader_version_range,
             mod_id                 : mod_id,
             mod_name               : mod_name,
             mod_license            : mod_license,
@@ -120,6 +121,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.withType(Jar).configureEach {
+    from('LICENSE') { into('META-INF') }
     exclude('gwo/native/**', 'META-INF/gwo/**', '**/ReleaseMaterial.class')
     exclude('com/sgr792/gwo/validation/**')
 }
@@ -154,4 +156,71 @@ idea {
         downloadSources = true
         downloadJavadoc = true
     }
+}
+
+// Exercise real ported classes on the NeoForge classpath without starting a window.
+// This is supplementary. The normal build still compiles every production source.
+def portClasses = layout.buildDirectory.dir("classes/portChecks")
+def compilePortChecks = tasks.register("compilePortChecks", JavaCompile) {
+    source fileTree("src/main/java") {
+        include 'com/sgr792/gwo/client/render/GwoGeometryBatch.java'
+        include 'com/sgr792/gwo/client/render/EffectPass.java'
+        include 'com/sgr792/gwo/client/render/fx/PostPipeline.java'
+        include 'com/sgr792/gwo/client/render/scope/OpticPipeline.java'
+        include 'com/sgr792/gwo/client/render/gpu/BonePipeline.java'
+        include 'com/sgr792/gwo/client/render/gpu/BoneMeshUpload.java'
+        include 'com/sgr792/gwo/client/render/gpu/BoneUniforms.java'
+        include 'com/sgr792/gwo/client/render/gpu/GpuSkinningPass.java'
+        include 'com/sgr792/gwo/client/render/gpu/BonePaletteWriter.java'
+        include 'com/sgr792/gwo/client/render/gpu/VertexBufferLayout.java'
+        include 'com/sgr792/gwo/content/AmmoIconModels.java'
+        include 'com/sgr792/gwo/client/input/AimInputState.java'
+        include 'com/sgr792/gwo/client/animation/GunHandoffTaskIdentityPolicy.java'
+    }
+    source fileTree('src/portTest/java')
+    classpath = sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath
+    destinationDirectory = portClasses
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+}
+def portChecks = tasks.register("portChecks", JavaExec) {
+    group = "verification"
+    description = "Exercise deferred vertices, item dispatch and input transitions."
+    dependsOn compilePortChecks
+    classpath = files(portClasses) + sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath
+    mainClass = "com.sgr792.gwo.client.render.PortChecks"
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+tasks.named('check') { dependsOn portChecks }
+
+// Use the native libraries selected by ModDevGradle for the current operating system.
+def shaderChecks = tasks.register("shaderChecks", JavaExec) {
+    group = "verification"
+    description = "Compile ported GLSL with Minecraft's GlslCompiler and validate SPIR-V."
+    dependsOn compilePortChecks, processResources
+    classpath = files(portClasses, sourceSets.main.output.resourcesDir) + configurations.runtimeClasspath
+    mainClass = "com.sgr792.gwo.client.render.ShaderChecks"
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+tasks.named('check') { dependsOn shaderChecks }
+
+tasks.register("vulkanChecks", JavaExec) {
+    group = "verification"
+    description = "Compile effect pipelines on a real RenderPearl Vulkan device (opt in)."
+    dependsOn compilePortChecks, processResources
+    classpath = files(portClasses, sourceSets.main.output.resourcesDir) + configurations.runtimeClasspath
+    mainClass = "com.sgr792.gwo.client.render.VulkanChecks"
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+tasks.register("openGLChecks", JavaExec) {
+    group = "verification"
+    description = "Compile effect pipelines on a real RenderPearl OpenGL device (opt in)."
+    dependsOn compilePortChecks, processResources
+    classpath = files(portClasses, sourceSets.main.output.resourcesDir) + configurations.runtimeClasspath
+    mainClass = "com.sgr792.gwo.client.render.VulkanChecks"
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args "opengl"
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
 }

@@ -1,9 +1,12 @@
 package com.sgr792.gwo.client.gui;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderType;
-import org.joml.Matrix4f;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import org.joml.Matrix3x2f;
 
 /** A rounded add control drawn in the normal GUI batch, with a one-pixel alpha fringe. */
 final class RefitAddIcon {
@@ -24,14 +27,29 @@ final class RefitAddIcon {
 
     private RefitAddIcon() {}
 
-    static void draw(GuiGraphics graphics, RefitArmoryLayout.Rect bounds, double guiScale, int color) {
-        Matrix4f matrix = graphics.pose().last().pose();
+    static void draw(GuiGraphicsExtractor graphics, RefitArmoryLayout.Rect bounds, double guiScale, int color) {
+        var matrix = new Matrix3x2f(graphics.pose());
+        var scissor = graphics.peekScissorStack();
+        var area = new ScreenRectangle(bounds.x() - 1, bounds.y() - 1, bounds.width() + 2, bounds.height() + 2)
+                .transformMaxBounds(matrix);
+        if (scissor != null) area = area.intersection(scissor);
+        if (area != null) graphics.submitGuiElementRenderState(new AddState(matrix, bounds, guiScale, color, scissor, area));
+    }
+
+    private record AddState(Matrix3x2f matrix, RefitArmoryLayout.Rect rect, double scale, int color,
+                            ScreenRectangle scissorArea, ScreenRectangle bounds) implements GuiElementRenderState {
+        public GuiPipeline pipeline() { return GuiPipeline.DEFAULT; }
+        public TextureSetup textureSetup() { return TextureSetup.noTexture(); }
+        public void buildVertices(VertexConsumer vertices) { emit(vertices, matrix, rect, scale, color); }
+    }
+
+    private static void emit(VertexConsumer vertices, Matrix3x2f matrix, RefitArmoryLayout.Rect bounds,
+                             double guiScale, int color) {
         float physicalScale = (float) (Math.sqrt(matrix.m00() * matrix.m00()
                 + matrix.m01() * matrix.m01()) * guiScale);
         float fringe = 1.0F / Math.max(0.01F, physicalScale);
         float size = Math.min(bounds.width(), bounds.height());
         float stroke = Math.max(size * 0.0375F, fringe * 1.25F);
-        VertexConsumer vertices = graphics.bufferSource().getBuffer(RenderType.gui());
         outline(vertices, matrix, bounds.x(), bounds.y(), bounds.width(), bounds.height(),
                 size * 0.175F, stroke, fringe, color);
         float length = size * 0.55F + fringe;
@@ -44,7 +62,7 @@ final class RefitAddIcon {
                 thickness, length, thickness * 0.5F, fringe, color);
     }
 
-    private static void outline(VertexConsumer vertices, Matrix4f matrix,
+    private static void outline(VertexConsumer vertices, Matrix3x2f matrix,
                                 float x, float y, float width, float height, float radius,
                                 float stroke, float fringe, int color) {
         int transparent = color & 0x00FFFFFF;
@@ -53,7 +71,7 @@ final class RefitAddIcon {
         band(vertices, matrix, x, y, width, height, radius, stroke, stroke + fringe, color, transparent);
     }
 
-    private static void fill(VertexConsumer vertices, Matrix4f matrix,
+    private static void fill(VertexConsumer vertices, Matrix3x2f matrix,
                              float x, float y, float width, float height, float radius,
                              float fringe, int color) {
         band(vertices, matrix, x, y, width, height, radius, 0, fringe, color & 0x00FFFFFF, color);
@@ -61,14 +79,14 @@ final class RefitAddIcon {
         float centerY = y + height * 0.5F;
         for (int point = 0; point < POINTS; point++) {
             int next = (point + 1) % POINTS;
-            vertices.addVertex(matrix, centerX, centerY, 0).setColor(color);
+            vertices.addVertexWith2DPose(matrix, centerX, centerY).setColor(color);
             point(vertices, matrix, x, y, width, height, radius, fringe, next, color);
             point(vertices, matrix, x, y, width, height, radius, fringe, point, color);
-            vertices.addVertex(matrix, centerX, centerY, 0).setColor(color);
+            vertices.addVertexWith2DPose(matrix, centerX, centerY).setColor(color);
         }
     }
 
-    private static void band(VertexConsumer vertices, Matrix4f matrix,
+    private static void band(VertexConsumer vertices, Matrix3x2f matrix,
                              float x, float y, float width, float height, float radius,
                              float outerInset, float innerInset, int outerColor, int innerColor) {
         for (int point = 0; point < POINTS; point++) {
@@ -80,13 +98,13 @@ final class RefitAddIcon {
         }
     }
 
-    private static void point(VertexConsumer vertices, Matrix4f matrix,
+    private static void point(VertexConsumer vertices, Matrix3x2f matrix,
                               float x, float y, float width, float height, float radius,
                               float inset, int point, int color) {
         int corner = point / (ARC_STEPS + 1);
         float cx = x + (corner < 2 ? width - radius : radius);
         float cy = y + (corner == 0 || corner == 3 ? radius : height - radius);
         float r = Math.max(0, radius - inset);
-        vertices.addVertex(matrix, cx + COS[point] * r, cy + SIN[point] * r, 0).setColor(color);
+        vertices.addVertexWith2DPose(matrix, cx + COS[point] * r, cy + SIN[point] * r).setColor(color);
     }
 }

@@ -8,7 +8,7 @@ import com.sgr792.gwo.item.ContentWeaponItem;
 import com.sgr792.gwo.item.GunData;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 public final class GunAnimationController {
@@ -78,19 +78,19 @@ public final class GunAnimationController {
 
     private static GunDefinition definition(ItemStack stack, RuntimeAnimationEventBus.EventContext context) {
         String content = context.param("content");
-        ResourceLocation id = content == null ? GunData.contentId(stack) : ResourceLocation.tryParse(content);
+        Identifier id = content == null ? GunData.contentId(stack) : Identifier.tryParse(content);
         return id == null ? null : WeaponContentRegistry.get(id);
     }
 
     public static RuntimeAnimationEventBus.EventContext context(String stateName, ItemStack stack) {
-        ResourceLocation id = GunData.contentId(stack);
+        Identifier id = GunData.contentId(stack);
         Map<String, String> params = id == null ? Map.of() : Map.of("content", id.toString());
         return new RuntimeAnimationEventBus.EventContext(stateName, params, stack.copy());
     }
 
     public static RuntimeAnimationEventBus.EventContext context(String stateName, ItemStack stack,
                                                                Map<String, String> extraParams) {
-        ResourceLocation id = GunData.contentId(stack);
+        Identifier id = GunData.contentId(stack);
         java.util.HashMap<String, String> params = new java.util.HashMap<>();
         if (id != null) {
             params.put("content", id.toString());

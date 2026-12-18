@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 
@@ -46,7 +46,7 @@ public final class GwoJmeAssetLocator implements AssetLocator {
     }
 
     private static AssetInfo locateMinecraftResource(AssetManager manager, AssetKey key, String name) {
-        ResourceLocation location = ResourceLocation.tryParse(name);
+        Identifier location = Identifier.tryParse(name);
         if (location == null || !name.contains(":")) {
             return null;
         }
@@ -68,7 +68,7 @@ public final class GwoJmeAssetLocator implements AssetLocator {
     }
 
     private static String assetPath(String name) {
-        ResourceLocation location = ResourceLocation.tryParse(name);
+        Identifier location = Identifier.tryParse(name);
         if (location != null && name.contains(":")) {
             return "assets/" + location.getNamespace() + "/" + location.getPath();
         }

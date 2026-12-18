@@ -1,12 +1,12 @@
 package com.sgr792.gwo.modular;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class ModuleRegister {
-    private static final Map<ResourceLocation, IModular> MODULES = new LinkedHashMap<>();
+    private static final Map<Identifier, IModular> MODULES = new LinkedHashMap<>();
 
     private ModuleRegister() {
     }
@@ -19,7 +19,7 @@ public final class ModuleRegister {
         return true;
     }
 
-    public static IModular get(ResourceLocation id) {
+    public static IModular get(Identifier id) {
         return id == null ? null : MODULES.get(id);
     }
 }

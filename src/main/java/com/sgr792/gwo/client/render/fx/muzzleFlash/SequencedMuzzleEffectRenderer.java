@@ -4,10 +4,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.sgr792.gwo.client.render.GwoRenderTypes;
 import com.sgr792.gwo.content.GunDefinition;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.util.LightCoordsUtil;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -19,7 +19,7 @@ public final class SequencedMuzzleEffectRenderer {
     private SequencedMuzzleEffectRenderer() {
     }
 
-    public static boolean renderFlame(PoseStack.Pose muzzlePose, MultiBufferSource buffers,
+    public static boolean renderFlame(PoseStack.Pose muzzlePose, GwoGeometryBatch buffers,
                                       GunDefinition.MuzzleEffectSettings settings,
                                       long startTime, boolean firstPerson, float alpha) {
         if (muzzlePose == null || buffers == null || settings == null || alpha <= 0.0F) return false;
@@ -56,7 +56,7 @@ public final class SequencedMuzzleEffectRenderer {
         return true;
     }
 
-    private static void renderLayeredFlame(PoseStack.Pose muzzlePose, MultiBufferSource buffers,
+    private static void renderLayeredFlame(PoseStack.Pose muzzlePose, GwoGeometryBatch buffers,
                                            GunDefinition.MuzzleEffectSettings settings,
                                            GunDefinition.MuzzleVisualSettings visual,
                                            long startTime, long elapsed,
@@ -178,7 +178,7 @@ public final class SequencedMuzzleEffectRenderer {
     }
 
     static float flameEnvelope(long elapsedMs, int durationMs) {
-        float age = Mth.clamp(elapsedMs / (float) Math.max(1, durationMs), 0.0F, 1.0F);
+        float age = Math.clamp(elapsedMs / (float) Math.max(1, durationMs), 0.0F, 1.0F);
         if (age < 0.12F) {
             return Mth.lerp(age / 0.12F, 0.82F, 1.0F);
         }
@@ -193,7 +193,7 @@ public final class SequencedMuzzleEffectRenderer {
         int current = Math.min(frames - 1, (int) Math.floor(position));
         int next = Math.min(frames - 1, current + 1);
         float blend = current == next ? 0.0F : position - (float) Math.floor(position);
-        return new FrameSample(current, next, Mth.clamp(blend, 0.0F, 1.0F));
+        return new FrameSample(current, next, Math.clamp(blend, 0.0F, 1.0F));
     }
 
     static FrameSample randomFrameSample(long seed, int frameCount) {
@@ -213,8 +213,8 @@ public final class SequencedMuzzleEffectRenderer {
         return value ^ (value >>> 31);
     }
 
-    public static void renderSmokeParticle(PoseStack.Pose pose, MultiBufferSource buffers,
-                                           ResourceLocation texture,
+    public static void renderSmokeParticle(PoseStack.Pose pose, GwoGeometryBatch buffers,
+                                           Identifier texture,
                                            int columns, int rows, int frames, float fps,
                                            long animationStart, long now,
                                            float width, float height, float alpha,
@@ -261,7 +261,7 @@ public final class SequencedMuzzleEffectRenderer {
     private static void drawAtlasQuad(Matrix4f matrix, VertexConsumer consumer, int frame,
                                       int columns, int rows, float alpha) {
         drawAtlasQuad(matrix, consumer, frame, columns, rows,
-                1.0F, 1.0F, 1.0F, alpha, LightTexture.FULL_BRIGHT);
+                1.0F, 1.0F, 1.0F, alpha, LightCoordsUtil.FULL_BRIGHT);
     }
 
     private static void drawAtlasQuad(Matrix4f matrix, VertexConsumer consumer, int frame,
@@ -277,10 +277,10 @@ public final class SequencedMuzzleEffectRenderer {
         float u2 = (float) (column + 1) / safeColumns;
         float v1 = (float) row / safeRows;
         float v2 = (float) (row + 1) / safeRows;
-        float a = Mth.clamp(alpha, 0.0F, 1.0F);
-        float r = Mth.clamp(red, 0.0F, 1.0F);
-        float g = Mth.clamp(green, 0.0F, 1.0F);
-        float b = Mth.clamp(blue, 0.0F, 1.0F);
+        float a = Math.clamp(alpha, 0.0F, 1.0F);
+        float r = Math.clamp(red, 0.0F, 1.0F);
+        float g = Math.clamp(green, 0.0F, 1.0F);
+        float b = Math.clamp(blue, 0.0F, 1.0F);
         consumer.addVertex(matrix, -0.5F, 0.5F, 0.0F).setColor(r, g, b, a)
                 .setUv(u1, v1).setLight(packedLight).setOverlay(OverlayTexture.NO_OVERLAY);
         consumer.addVertex(matrix, 0.5F, 0.5F, 0.0F).setColor(r, g, b, a)

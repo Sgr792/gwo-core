@@ -13,7 +13,7 @@ import java.util.Objects;
 import java.util.Collections;
 import java.util.ArrayList;
 import java.util.function.Function;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
@@ -22,7 +22,7 @@ public final class ModuleRenderPlan {
             ModuleRenderGraph.EMPTY, Map.of());
 
     private final GunDefinition definition;
-    private final ResourceLocation fallbackTexture;
+    private final Identifier fallbackTexture;
     private final String rootNodeId;
     private final Map<String, ModuleRenderInstance> instancesByNode;
     private final List<ModuleRenderInstance> instances;
@@ -38,7 +38,7 @@ public final class ModuleRenderPlan {
     private final Map<String, MarkerBinding[]> markerBindings = new HashMap<>();
     private transient GraphFrameCache graphFrameCache;
 
-    private ModuleRenderPlan(GunDefinition definition, ResourceLocation fallbackTexture,
+    private ModuleRenderPlan(GunDefinition definition, Identifier fallbackTexture,
                              String rootNodeId,
                              Map<String, ModuleRenderInstance> instancesByNode,
                              ModuleRenderGraph graph,
@@ -72,14 +72,14 @@ public final class ModuleRenderPlan {
 
     public static ModuleRenderPlan build(GunDefinition definition,
                                          ClientModuleTreeCache.Snapshot snapshot,
-                                         ResourceLocation fallbackTexture) {
+                                         Identifier fallbackTexture) {
         return build(definition, snapshot, fallbackTexture, GltfModelCache::get);
     }
 
     static ModuleRenderPlan build(GunDefinition definition,
                                   ClientModuleTreeCache.Snapshot snapshot,
-                                  ResourceLocation fallbackTexture,
-                                  Function<ResourceLocation, GltfModelCache.BakedGltfModel> modelResolver) {
+                                  Identifier fallbackTexture,
+                                  Function<Identifier, GltfModelCache.BakedGltfModel> modelResolver) {
         if (definition == null || snapshot == null || !definition.moduleTree().enabled()) {
 
             return EMPTY;
@@ -93,7 +93,7 @@ public final class ModuleRenderPlan {
             GltfModelCache.BakedGltfModel model = modelResolver.apply(module.model());
             if (model == null || model.isEmpty()) continue;
             GltfRenderMaterial material = moduleMaterial(module, gunMaterial);
-            ResourceLocation texture = material.diffuse();
+            Identifier texture = material.diffuse();
             ModuleVisualState visualState = ModuleVisualState.of(module, material, model);
             ModularRenderModel modularModel = ModularRenderModel.ofModule(model, material, visualState);
             instances.put(unit.nodeId(), new ModuleRenderInstance(unit, module, model,
@@ -153,14 +153,14 @@ public final class ModuleRenderPlan {
                                                        GltfRenderMaterial gunMaterial) {
         boolean sharedGunAtlas = module.texture() == null
                 || Objects.equals(module.texture(), gunMaterial.diffuse());
-        ResourceLocation diffuse = module.texture() == null ? gunMaterial.diffuse() : module.texture();
-        ResourceLocation normal = module.normal() != null
+        Identifier diffuse = module.texture() == null ? gunMaterial.diffuse() : module.texture();
+        Identifier normal = module.normal() != null
                 ? module.normal() : sharedGunAtlas ? gunMaterial.normal() : null;
-        ResourceLocation specular = module.specular() != null
+        Identifier specular = module.specular() != null
                 ? module.specular() : sharedGunAtlas ? gunMaterial.specular() : null;
-        ResourceLocation roughness = sharedGunAtlas ? gunMaterial.roughness() : null;
-        ResourceLocation metallic = sharedGunAtlas ? gunMaterial.metallic() : null;
-        ResourceLocation emissive = module.emissive() != null
+        Identifier roughness = sharedGunAtlas ? gunMaterial.roughness() : null;
+        Identifier metallic = sharedGunAtlas ? gunMaterial.metallic() : null;
+        Identifier emissive = module.emissive() != null
                 ? module.emissive() : sharedGunAtlas ? gunMaterial.emissive() : null;
         float specularStrength = sharedGunAtlas ? gunMaterial.specularStrength() : 0.35F;
         float roughnessValue = sharedGunAtlas ? gunMaterial.roughnessValue() : 0.55F;
@@ -288,7 +288,7 @@ public final class ModuleRenderPlan {
         return parent.modularModel().boneIndex().indexOf(anchor);
     }
 
-    public boolean matches(GunDefinition nextDefinition, ResourceLocation nextFallbackTexture) {
+    public boolean matches(GunDefinition nextDefinition, Identifier nextFallbackTexture) {
         return definition == nextDefinition && Objects.equals(fallbackTexture, nextFallbackTexture);
     }
 

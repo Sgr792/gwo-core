@@ -5,7 +5,7 @@ import com.sgr792.gwo.client.render.GwoRenderTypes;
 import com.sgr792.gwo.content.GunDefinition;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -41,7 +41,7 @@ final class MuzzleSparkBurst {
             if (layer.type() != GunDefinition.MuzzleFlashLayerType.SPARKS) continue;
             result[index++] = new MuzzleSparkBurst(pose, settings.scale() * settings.flameScale(),
                     layer, settings.visual().flameLod(), started, firstPerson,
-                    camera == null ? null : camera.getPosition(), camera == null ? null : camera.rotation());
+                    camera == null ? null : camera.position(), camera == null ? null : camera.rotation());
         }
         return result;
     }
@@ -76,7 +76,7 @@ final class MuzzleSparkBurst {
 
     private static Camera camera() {
         Minecraft mc = Minecraft.getInstance();
-        return mc == null || mc.gameRenderer == null ? null : mc.gameRenderer.getMainCamera();
+        return mc == null || mc.gameRenderer == null ? null : mc.gameRenderer.mainCamera();
     }
 
     /** Convert the original world emission back into this frame's render coordinates. */
@@ -110,13 +110,13 @@ final class MuzzleSparkBurst {
     int particleCount() { return count; }
     float birth(int index) { return birth[index]; }
 
-    void render(MultiBufferSource buffers, long now, float alpha) {
+    void render(GwoGeometryBatch buffers, long now, float alpha) {
         if (buffers == null || alpha <= 0 || count == 0
                 || com.sgr792.gwo.compat.IrisCompat.isRenderingShadowPass()) return;
         long elapsed = now - startTime - layer.startMs();
         if (elapsed < 0 || elapsed >= layer.durationMs()) return;
         Camera camera = camera();
-        Matrix4f matrix = poseAt(camera == null ? null : camera.getPosition(), camera == null ? null : camera.rotation());
+        Matrix4f matrix = poseAt(camera == null ? null : camera.position(), camera == null ? null : camera.rotation());
         int tier = SequencedMuzzleEffectRenderer.detailTier(matrix, lod, firstPerson);
         if (tier < 0 || layer.lodTier() > tier) return;
         int limit = Math.min(count, tier == 0 ? 5 : tier == 1 ? 10 : 18);

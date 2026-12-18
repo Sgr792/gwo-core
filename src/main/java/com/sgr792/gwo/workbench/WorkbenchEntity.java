@@ -37,7 +37,7 @@ public final class WorkbenchEntity extends BlockEntity implements Container {
     }
 
     public static void tick(Level l, BlockPos p, BlockState s, WorkbenchEntity be) {
-        if (l.isClientSide || !be.active) return;
+        if (l.isClientSide() || !be.active) return;
         long now = l.getGameTime();
         boolean resumed = be.lastCraftTick == Long.MIN_VALUE || now > be.lastCraftTick + 1;
         be.lastCraftTick = now;
@@ -69,7 +69,7 @@ public final class WorkbenchEntity extends BlockEntity implements Container {
 
     public boolean start(Player player, WorkbenchRecipe recipe, int batches) {
         if (level == null
-                || level.isClientSide
+                || level.isClientSide()
                 || player.isSpectator()
                 || !stillValid(player)
                 || active
@@ -119,8 +119,14 @@ public final class WorkbenchEntity extends BlockEntity implements Container {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
     }
 
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        // Drop the queued refund as well as the visible output, exactly once.
+        if (level instanceof net.minecraft.server.level.ServerLevel) dropContents();
+    }
+
     public void dropContents() {
-        if (level == null || level.isClientSide) return;
+        if (level == null || level.isClientSide()) return;
         for (ItemStack stack : refund)
             net.minecraft.world.level.block.Block.popResource(level, worldPosition, stack);
         refund.clear();
@@ -131,17 +137,15 @@ public final class WorkbenchEntity extends BlockEntity implements Container {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag t, HolderLookup.Provider r) {
-        super.saveAdditional(t, r);
-        if (!output.isEmpty()) t.put("Output", output.save(r));
-        if (!pending.isEmpty()) t.put("Pending", pending.save(r));
-        ListTag list = new ListTag();
-        for (var st : refund) list.add(st.save(r));
-        t.put("Refund", list);
+    protected void saveAdditional(net.minecraft.world.level.storage.ValueOutput t) {
+        super.saveAdditional(t);
+        if (!output.isEmpty()) t.store("Output", ItemStack.CODEC, output);
+        if (!pending.isEmpty()) t.store("Pending", ItemStack.CODEC, pending);
+        t.store("Refund", ItemStack.CODEC.listOf(), refund);
         writeProgress(t);
     }
 
-    private void writeProgress(CompoundTag t) {
+    private void writeProgress(net.minecraft.world.level.storage.ValueOutput t) {
         t.putInt("Progress", progress);
         t.putInt("Total", total);
         t.putBoolean("Active", active);
@@ -149,39 +153,38 @@ public final class WorkbenchEntity extends BlockEntity implements Container {
     }
 
     @Override
-    protected void loadAdditional(CompoundTag t, HolderLookup.Provider r) {
-        super.loadAdditional(t, r);
-        output = ItemStack.parseOptional(r, t.getCompound("Output"));
-        pending = ItemStack.parseOptional(r, t.getCompound("Pending"));
+    protected void loadAdditional(net.minecraft.world.level.storage.ValueInput t) {
+        super.loadAdditional(t);
+        output = t.read("Output", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+        pending = t.read("Pending", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         refund.clear();
-        for (var v : t.getList("Refund", 10))
-            refund.add(ItemStack.parseOptional(r, (CompoundTag) v));
-        progress = t.getInt("Progress");
-        total = t.getInt("Total");
-        active = t.getBoolean("Active") && !pending.isEmpty();
-        animationType = WorkbenchAnimations.type(t.getString("AnimationType"));
+        t.read("Refund", ItemStack.CODEC.listOf()).ifPresent(refund::addAll);
+        progress = t.getIntOr("Progress", 0);
+        total = t.getIntOr("Total", 0);
+        active = t.getBooleanOr("Active", false) && !pending.isEmpty();
+        animationType = WorkbenchAnimations.type(t.getStringOr("AnimationType", ""));
         lastCraftTick = Long.MIN_VALUE;
     }
 
     @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider r) {
-        CompoundTag t = new CompoundTag();
+    public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider r) {
+        var t = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, r);
         writeProgress(t);
         // Rebase the client clock on completed work, excluding time spent in unloaded chunks.
         t.putLong("AnimationStart", (level == null ? 0L : level.getGameTime()) - progress);
         ItemStack workpiece = active ? pending : output;
-        if (!workpiece.isEmpty()) t.put("Workpiece", workpiece.copyWithCount(1).save(r));
-        return t;
+        if (!workpiece.isEmpty()) t.store("Workpiece", ItemStack.CODEC, workpiece.copyWithCount(1));
+        return t.buildResult();
     }
 
     @Override
-    public void handleUpdateTag(CompoundTag t, HolderLookup.Provider r) {
-        active = t.getBoolean("Active");
-        animationStart = t.getLong("AnimationStart");
-        animationType = WorkbenchAnimations.type(t.getString("AnimationType"));
-        total = t.getInt("Total");
-        progress = t.getInt("Progress");
-        displayed = ItemStack.parseOptional(r, t.getCompound("Workpiece"));
+    public void handleUpdateTag(net.minecraft.world.level.storage.ValueInput t) {
+        active = t.getBooleanOr("Active", false);
+        animationStart = t.getLongOr("AnimationStart", 0L);
+        animationType = WorkbenchAnimations.type(t.getStringOr("AnimationType", ""));
+        total = t.getIntOr("Total", 0);
+        progress = t.getIntOr("Progress", 0);
+        displayed = t.read("Workpiece", ItemStack.CODEC).orElse(ItemStack.EMPTY);
     }
 
     public double animationSeconds(float partial) {
@@ -192,9 +195,8 @@ public final class WorkbenchEntity extends BlockEntity implements Container {
     @Override
     public void onDataPacket(
             net.minecraft.network.Connection connection,
-            ClientboundBlockEntityDataPacket packet,
-            HolderLookup.Provider r) {
-        handleUpdateTag(packet.getTag(), r);
+            net.minecraft.world.level.storage.ValueInput input) {
+        handleUpdateTag(input);
     }
 
     @Override
@@ -224,7 +226,7 @@ public final class WorkbenchEntity extends BlockEntity implements Container {
 
     private void outputChanged() {
         setChanged();
-        if (level != null && !level.isClientSide) sync();
+        if (level != null && !level.isClientSide()) sync();
     }
 
     @Override

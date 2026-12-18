@@ -14,7 +14,6 @@ import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.client.gui.screens.options.MouseSettingsScreen;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.client.settings.KeyModifier;
-import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -67,9 +66,9 @@ public final class GwoControlsScreen extends OptionsSubScreen {
             refresh();
         }).width(150).build();
         controls.addRow(new StringWidget(150, 20,
-                Component.translatable("controls.gwo.aim_mode_name"), font).alignLeft(), mode);
+                Component.translatable("controls.gwo.aim_mode_name"), font), mode);
         var mouse = Button.builder(Component.translatable("options.mouse_settings"),
-                b -> minecraft.setScreen(new MouseSettingsScreen(this, options))).width(310).build();
+                b -> minecraft.gui.setScreen(new MouseSettingsScreen(this, options))).width(310).build();
         mouse.setTooltip(Tooltip.create(Component.translatable("controls.gwo.mouse_shared")));
         controls.addRow(mouse);
         var reset = Button.builder(Component.translatable("controls.gwo.reset_page"), b -> {
@@ -105,7 +104,7 @@ public final class GwoControlsScreen extends OptionsSubScreen {
         }).width(50).createNarration(supplier -> Component.translatable(
                 "narrator.controls.reset", key.getDisplayName())).build();
         rows.add(new BindingRow(key, change, reset));
-        controls.addRow(new StringWidget(150, 20, key.getDisplayName(), font).alignLeft(), change, reset);
+        controls.addRow(new StringWidget(150, 20, key.getDisplayName(), font), change, reset);
     }
 
     private Component modeLabel() {
@@ -140,7 +139,6 @@ public final class GwoControlsScreen extends OptionsSubScreen {
 
     private void assign(InputConstants.Key key, KeyModifier keyModifier) {
         selected.setKeyModifierAndCode(keyModifier, key);
-        options.setKey(selected, key);
         selected = null;
         modifier = InputConstants.UNKNOWN;
         saveBindings();
@@ -153,30 +151,34 @@ public final class GwoControlsScreen extends OptionsSubScreen {
         refresh();
     }
 
-    @Override public boolean mouseClicked(double x, double y, int button) {
+    @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double x = event.x(), y = event.y();
+        int button = event.button();
         if (selected != null) {
             assign(InputConstants.Type.MOUSE.getOrCreate(button), KeyModifier.getKeyModifier(modifier));
             return true;
         }
-        return super.mouseClicked(x, y, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
-    @Override public boolean keyPressed(int code, int scan, int modifiers) {
-        if (selected == null) return super.keyPressed(code, scan, modifiers);
-        var key = InputConstants.getKey(code, scan);
-        if (code == GLFW.GLFW_KEY_ESCAPE) assign(InputConstants.UNKNOWN, KeyModifier.NONE);
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int code = event.key();
+        if (selected == null) return super.keyPressed(event);
+        var key = InputConstants.getKey(event);
+        if (code == InputConstants.KEY_ESCAPE) assign(InputConstants.UNKNOWN, KeyModifier.NONE);
         else if (KeyModifier.isKeyCodeModifier(key)) modifier = key;
         else assign(key, KeyModifier.getKeyModifier(modifier));
         return true;
     }
 
-    @Override public boolean keyReleased(int code, int scan, int modifiers) {
+    @Override public boolean keyReleased(net.minecraft.client.input.KeyEvent event) {
+        int code = event.key();
         if (selected != null) {
-            var key = InputConstants.getKey(code, scan);
+            var key = InputConstants.getKey(event);
             if (key.equals(modifier)) assign(key, KeyModifier.NONE);
             return true;
         }
-        return super.keyReleased(code, scan, modifiers);
+        return super.keyReleased(event);
     }
 
     private final class ControlList extends net.minecraft.client.gui.components.ContainerObjectSelectionList<ControlRow> {
@@ -194,12 +196,11 @@ public final class GwoControlsScreen extends OptionsSubScreen {
     private final class ControlRow extends net.minecraft.client.gui.components.ContainerObjectSelectionList.Entry<ControlRow> {
         private final List<net.minecraft.client.gui.components.AbstractWidget> widgets;
         ControlRow(List<net.minecraft.client.gui.components.AbstractWidget> widgets) { this.widgets = widgets; }
-        @Override public void render(net.minecraft.client.gui.GuiGraphics graphics, int index, int top,
-                int left, int rowWidth, int height, int mouseX, int mouseY, boolean hovering, float partialTick) {
+        @Override public void extractContent(net.minecraft.client.gui.GuiGraphicsExtractor graphics, boolean hovering) {
             int x = GwoControlsScreen.this.width / 2 - 155;
             for (var widget : widgets) {
-                widget.setPosition(x, top);
-                widget.render(graphics, mouseX, mouseY, partialTick);
+                widget.setPosition(x, getContentY());
+                widget.extractRenderState(graphics);
                 x += widget.getWidth() + 10;
             }
         }

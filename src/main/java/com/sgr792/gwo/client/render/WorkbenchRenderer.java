@@ -1,5 +1,7 @@
 package com.sgr792.gwo.client.render;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.mojang.blaze3d.vertex.*;
 import com.mojang.math.Axis;
 import com.sgr792.gwo.workbench.*;
@@ -7,17 +9,17 @@ import com.sgr792.gwo.workbench.*;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.blockentity.*;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 
 import java.util.*;
 
-public final class WorkbenchRenderer implements BlockEntityRenderer<WorkbenchEntity> {
-    private static final ResourceLocation TEXTURE =
-            ResourceLocation.fromNamespaceAndPath(
+public final class WorkbenchRenderer implements BlockEntityRenderer<WorkbenchEntity, WorkbenchRenderer.State> {
+    private static final Identifier TEXTURE =
+            Identifier.fromNamespaceAndPath(
                     "gwo", "textures/block/gunsmith_workbench/gunsmith_workbench.png");
-    private static final ResourceLocation EMISSIVE =
-            ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier EMISSIVE =
+            Identifier.fromNamespaceAndPath(
                     "gwo", "textures/block/gunsmith_workbench/gunsmith_workbench_e.png");
 
     private record Vertex(float x, float y, float z, float u, float v) {}
@@ -73,7 +75,7 @@ public final class WorkbenchRenderer implements BlockEntityRenderer<WorkbenchEnt
                 var image = com.mojang.blaze3d.platform.NativeImage.read(stream)) {
             boolean eyesCompatible =
                     BinaryAlphaMask.supportsAdditiveEyes(
-                            image.getWidth(), image.getHeight(), image::getPixelRGBA);
+                            image.getWidth(), image.getHeight(), image::getPixel);
             for (var group : QUADS.entrySet()) {
                 List<Quad> visible = new ArrayList<>();
                 for (var quad : group.getValue()) {
@@ -94,7 +96,7 @@ public final class WorkbenchRenderer implements BlockEntityRenderer<WorkbenchEnt
                             v0,
                             u1,
                             v1,
-                            (x, y) -> image.getPixelRGBA(x, y) >>> 24)) visible.add(quad);
+                            (x, y) -> image.getPixel(x, y) >>> 24)) visible.add(quad);
                 }
                 if (!visible.isEmpty()) filtered.put(group.getKey(), List.copyOf(visible));
             }
@@ -119,47 +121,62 @@ public final class WorkbenchRenderer implements BlockEntityRenderer<WorkbenchEnt
         return new AABB(e.getBlockPos()).inflate(2);
     }
 
-    @Override
-    public void render(
-            WorkbenchEntity e,
-            float partial,
-            PoseStack poses,
-            MultiBufferSource buffers,
-            int light,
-            int overlay) {
-        var facing = e.getBlockState().getValue(WorkbenchBlock.FACING);
-        var right = facing.getClockWise();
+    public static final class State extends net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState {
+        net.minecraft.core.Direction facing;
+        String type;
+        double time;
+        com.sgr792.gwo.client.WorkbenchTableModel.Snapshot piece;
+    }
+
+    @Override public State createRenderState() { return new State(); }
+
+    @Override public void extractRenderState(WorkbenchEntity e, State state, float partial,
+            net.minecraft.world.phys.Vec3 camera, net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay overlay) {
+        BlockEntityRenderer.super.extractRenderState(e, state, partial, camera, overlay);
+        state.facing = e.getBlockState().getValue(WorkbenchBlock.FACING);
+        state.type = e.animationType;
+        state.time = WorkbenchAnimations.time(e.animationType, e.animationSeconds(partial), e.total);
+        state.piece = workpiece.extract(e);
+    }
+
+    @Override public void submit(State state, PoseStack poses, SubmitNodeCollector collector,
+            net.minecraft.client.renderer.state.level.CameraRenderState camera) {
+        var facing = state.facing;
+        int light = state.lightCoords;
         poses.pushPose();
-        poses.translate(.5 + right.getStepX() * .5, 0, .5 + right.getStepZ() * .5);
-        poses.mulPose(Axis.YP.rotationDegrees(WorkbenchModel.angle(facing)));
-        com.sgr792.gwo.compat.IrisCompat.preparePreloadedTexturePbr(
-                net.minecraft.client.Minecraft.getInstance()
-                        .getTextureManager()
-                        .getTexture(TEXTURE));
-        double t = WorkbenchAnimations.time(e.animationType, e.animationSeconds(partial), e.total);
-        draw(
-                baseBatches,
-                poses,
-                buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
-                e.animationType,
-                t,
-                light);
-        var emissive = emissiveQuads;
-        if (!emissive.isEmpty()) {
-            var layer =
-                    vanillaEyesCompatible && com.sgr792.gwo.compat.IrisCompat.isShaderPackInUse()
-                            ? RenderType.eyes(EMISSIVE)
-                            : GwoRenderTypes.getWorkbenchEmissiveMask(EMISSIVE);
+        try (var buffers = new GwoGeometryBatch(collector)) {
+            var right = facing.getClockWise();
+            poses.translate(.5 + right.getStepX() * .5, 0, .5 + right.getStepZ() * .5);
+            poses.rotate(Axis.YP.rotationDegrees(WorkbenchModel.angle(facing)));
+            net.minecraft.client.Minecraft.getInstance()
+                            .getTextureManager()
+                            .getTexture(TEXTURE);
+            double t = state.time;
             draw(
-                    emissive,
+                    baseBatches,
                     poses,
-                    buffers.getBuffer(layer),
-                    e.animationType,
+                    buffers.getBuffer(RenderTypes.entityCutout(TEXTURE)),
+                    state.type,
                     t,
-                    LightTexture.FULL_BRIGHT);
+                    light);
+            var emissive = emissiveQuads;
+            if (!emissive.isEmpty()) {
+                var layer =
+                        vanillaEyesCompatible && com.sgr792.gwo.compat.IrisCompat.isShaderPackInUse()
+                                ? RenderTypes.eyes(EMISSIVE)
+                                : GwoRenderTypes.getWorkbenchEmissiveMask(EMISSIVE);
+                draw(
+                        emissive,
+                        poses,
+                        buffers.getBuffer(layer),
+                        state.type,
+                        t,
+                        net.minecraft.util.LightCoordsUtil.FULL_BRIGHT);
+            }
+            if (state.piece != null) state.piece.submit(poses, buffers, light);
+        } finally {
+            poses.popPose();
         }
-        workpiece.render(e, poses, buffers, light);
-        poses.popPose();
     }
 
     private static void draw(
@@ -178,9 +195,9 @@ public final class WorkbenchRenderer implements BlockEntityRenderer<WorkbenchEnt
             var pivot = WorkbenchAnimations.pivot(group.getKey());
             poses.translate(position.x, position.y, position.z);
             poses.translate(pivot.x, pivot.y, pivot.z);
-            poses.mulPose(Axis.ZP.rotationDegrees((float) rotation.z));
-            poses.mulPose(Axis.YP.rotationDegrees((float) rotation.y));
-            poses.mulPose(Axis.XP.rotationDegrees((float) rotation.x));
+            poses.rotate(Axis.ZP.rotationDegrees((float) rotation.z));
+            poses.rotate(Axis.YP.rotationDegrees((float) rotation.y));
+            poses.rotate(Axis.XP.rotationDegrees((float) rotation.x));
             poses.translate(-pivot.x, -pivot.y, -pivot.z);
             group.getValue().draw(writer, poses.last(), consumer, OverlayTexture.NO_OVERLAY, light);
             poses.popPose();

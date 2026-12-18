@@ -27,7 +27,7 @@ public final class ClientResourceStatusEvents {
     @SubscribeEvent public static void registerCommands(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("gwo_resources").executes(context -> {
             Minecraft minecraft = Minecraft.getInstance();
-            minecraft.setScreen(new GwoResourceStatusScreen(minecraft.screen));
+            minecraft.gui.setScreen(new GwoResourceStatusScreen(minecraft.gui.screen()));
             return 1;
         }));
     }
@@ -51,7 +51,7 @@ public final class ClientResourceStatusEvents {
     }
 
     private static void notifyFailure(Minecraft minecraft) {
-        minecraft.player.displayClientMessage(Component.translatable("resources.gwo.failure_notice")
-                .withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/gwo_resources"))), false);
+        minecraft.player.sendSystemMessage(Component.translatable("resources.gwo.failure_notice")
+                .withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/gwo_resources"))));
     }
 }

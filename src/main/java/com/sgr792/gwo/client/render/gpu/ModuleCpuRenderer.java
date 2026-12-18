@@ -1,5 +1,7 @@
 package com.sgr792.gwo.client.render.gpu;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.sgr792.gwo.client.GltfModelCache;
@@ -11,8 +13,8 @@ import com.sgr792.gwo.compat.IrisCompat;
 import com.sgr792.gwo.content.GunDefinition;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 
 /** Compatibility-path rendering for modular attachments. */
@@ -21,13 +23,13 @@ public final class ModuleCpuRenderer {
 
     public static boolean renderOpaque(GunDefinition.ModuleDefinition module,
                                        GltfModelCache.BakedGltfModel model,
-                                       ResourceLocation texture,
+                                       Identifier texture,
                                        ModuleVisualState visualState,
                                        GunRenderContext context,
                                        ModuleBonePose bonePose,
                                        BiPredicate<String, String> visible) {
         if (model == null || model.boneMeshModel() == null) return false;
-        VertexConsumer consumer = context.buffers().getBuffer(RenderType.entityCutoutNoCull(texture));
+        VertexConsumer consumer = context.buffers().getBuffer(RenderTypes.entityCutout(texture));
         PoseStack poseStack = context.poseStack();
         boolean rendered = false;
         for (com.sgr792.gwo.client.model.bone.BoneMeshModel.Segment segment
@@ -77,7 +79,7 @@ public final class ModuleCpuRenderer {
             float weight = lensWeight.weight(entry);
             if (weight <= 0.001F) continue;
             material = material.withAlpha(material.alpha() * weight);
-            RenderType renderType = RenderType.entityTranslucent(material.diffuse());
+            RenderType renderType = RenderTypes.entityTranslucent(material.diffuse());
             boolean weighted = WeightedGltfMeshRenderer.renderMeshes(model, context, material, material.diffuse(),
                     name -> visible.test(name) && entry.matches(name, name),
                     name -> bonePose != null ? bonePose.global(name) : model.nodeInfo(name).globalTransform(),

@@ -10,7 +10,7 @@ import com.sgr792.gwo.media.RuntimeModel;
 import java.io.*;
 import java.nio.file.Path;
 import java.util.*;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Builds render geometry from a native runtime model; animation keys stay in the native session. */
 public final class ProtectedRuntimeModels {
@@ -65,12 +65,12 @@ public final class ProtectedRuntimeModels {
     }
 
     /** Protected resource loading was removed; ordinary models use the Java importer. */
-    public static synchronized Model find(ResourceLocation id)throws IOException { return null; }
+    public static synchronized Model find(Identifier id)throws IOException { return null; }
     public static synchronized void clear(){
         MODELS.clear();ANIMATION_MODELS.clear();var archives=List.copyOf(ARCHIVES.values());ARCHIVES.clear();
         Runnable release=()->archives.forEach(archive->{try{archive.close();}catch(IOException e){com.mojang.logging.LogUtils.getLogger().error("Runtime model close failed",e);}});
         if(com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread())release.run();
-        else com.mojang.blaze3d.systems.RenderSystem.recordRenderCall(release::run);
+        else net.minecraft.client.Minecraft.getInstance().execute(release::run);
     }
     static String text(JsonObject value,String key){var v=value.get(key);return v==null||v.isJsonNull()?"":v.getAsString();}
     static float[] floats(JsonArray value,int size){if(value.size()!=size)throw new IllegalArgumentException("Invalid runtime vector size");float[] result=new float[size];for(int i=0;i<size;i++){result[i]=value.get(i).getAsFloat();if(!Float.isFinite(result[i]))throw new IllegalArgumentException("Invalid runtime vector");}return result;}

@@ -1,18 +1,18 @@
 package com.sgr792.gwo.modular;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public abstract class Module implements IModular {
-    private final ResourceLocation id;
+    private final Identifier id;
     private Object boundItem;
 
-    protected Module(ResourceLocation id) {
+    protected Module(Identifier id) {
         this.id = id;
         ModuleRegister.register(this);
     }
 
     @Override
-    public ResourceLocation id() {
+    public Identifier id() {
         return id;
     }
 

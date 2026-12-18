@@ -33,7 +33,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Owns scheduled shot admission, preparation, cadence and predicted shot presentation. */
 public final class ClientFiringController {
@@ -57,7 +56,7 @@ public final class ClientFiringController {
 
     int handleClientShootLoop() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player == null || minecraft.screen != null) {
+        if (minecraft.player == null || minecraft.gui.screen() != null) {
             ClientFireLoopController.stop();
             return 0;
         }
@@ -141,7 +140,7 @@ public final class ClientFiringController {
                     return 0;
                 }
                 preFireOwner = tasks.activeOwnerId();
-                net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
                         new com.sgr792.gwo.network.ModPayloads.FirePreparePayload(GunData.identityId(gun)));
                 ClientFireLoopController.latchFirstShot();
                 return 1;
@@ -339,7 +338,7 @@ public final class ClientFiringController {
         // The 5 ms fire scheduler already runs on the render thread. Sending here preserves
         // the authored interval; routing through the 20 TPS queue compresses adjacent shots
         // into 50 ms server arrivals and makes otherwise valid automatic rounds get rejected.
-        PacketDistributor.sendToServer(new FirePayload(identityId,
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new FirePayload(identityId,
                 requestId, sourceFireEventId, shotDirection, rayEndpoint));
 
         DynamicCrosshairHud.onShot(definition);
@@ -396,7 +395,7 @@ public final class ClientFiringController {
         GunCameraSystem.onShoot(definition);
         ThirdPersonGunPoseStates.markShot(player.getUUID(), gun, definition);
         DynamicCrosshairHud.onShot(definition);
-        PacketDistributor.sendToServer(new FirePayload(identity, request, event, direction, endpoint, hand));
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new FirePayload(identity, request, event, direction, endpoint, hand));
         return true;
     }
 }

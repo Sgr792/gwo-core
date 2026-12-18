@@ -6,10 +6,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.DefaultPlayerSkin;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 
 /** Resolves and retains asynchronously loaded player skins used by avatar charms. */
@@ -21,7 +21,7 @@ public final class PlayerAvatarSkinCache {
 
     public static void clear() { SKINS.clear(); }
 
-    public static ResourceLocation texture(GunDefinition.ModuleDefinition module) {
+    public static Identifier texture(GunDefinition.ModuleDefinition module) {
         String rawUuid = module.states().getOrDefault("player_avatar_uuid", "").trim();
         String name = module.states().getOrDefault("player_avatar_name", "Player").trim();
         UUID uuid;
@@ -33,23 +33,18 @@ public final class PlayerAvatarSkinCache {
         UUID resolvedUuid = uuid;
         String resolvedName = name;
         Entry entry = SKINS.computeIfAbsent(resolvedUuid,
-                key -> new Entry(DefaultPlayerSkin.get(key).texture()));
+                key -> new Entry(DefaultPlayerSkin.get(key).body().texturePath()));
         if (entry.retry.begin(System.nanoTime() / 1_000_000L)) {
             Minecraft minecraft = Minecraft.getInstance();
-            java.util.concurrent.CompletableFuture.supplyAsync(() -> {
-                        try {
-                            com.mojang.authlib.yggdrasil.ProfileResult result =
-                                    minecraft.getMinecraftSessionService().fetchProfile(resolvedUuid, true);
-                            if (result != null && result.profile() != null) return result.profile();
-                        } catch (RuntimeException error) {
-                            throw new java.util.concurrent.CompletionException(error);
-                        }
-                        throw new IllegalStateException("Player profile is temporarily unavailable");
-                    }, Util.backgroundExecutor())
-                    .thenCompose(minecraft.getSkinManager()::getOrLoad)
+            java.util.concurrent.CompletableFuture.supplyAsync(
+                            () -> minecraft.localProfileResolver().fetchById(resolvedUuid)
+                                    .orElseThrow(() -> new IllegalStateException("Player profile is temporarily unavailable")),
+                            Util.backgroundExecutor())
+                    .thenCompose(minecraft.getSkinManager()::get)
+                    .thenApply(result -> result.orElseThrow(() -> new IllegalStateException("Player skin is temporarily unavailable")))
                     .thenAccept(skin -> minecraft.execute(() -> {
                         if (SKINS.get(resolvedUuid) != entry) return;
-                        entry.texture = skin.texture();
+                        entry.texture = skin.body().texturePath();
                         entry.retry.succeeded();
                     }))
                     .exceptionally(error -> {
@@ -64,9 +59,9 @@ public final class PlayerAvatarSkinCache {
 
     private static final class Entry {
         private final SkinRetryState retry = new SkinRetryState();
-        private volatile ResourceLocation texture;
+        private volatile Identifier texture;
 
-        private Entry(ResourceLocation texture) {
+        private Entry(Identifier texture) {
             this.texture = texture;
         }
     }

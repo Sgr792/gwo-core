@@ -14,7 +14,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -50,7 +50,7 @@ public final class ThirdPersonMuzzleFlashRenderer {
     public static void renderDual(UUID ownerId, ItemStack stack, GunDefinition definition,
                                  com.sgr792.gwo.client.jme.JmeBonePoseSampler sampler,
                                  com.sgr792.gwo.client.render.context.FirstPersonGunRenderContext graph,
-                                 Matrix4f gunPose, MultiBufferSource buffers) {
+                                 Matrix4f gunPose, GwoGeometryBatch buffers) {
         if (!capturePassAllowed(IrisCompat.isRenderingShadowPass()) || buffers == null) return;
         OwnerQualifiedGunKey key = key(ownerId, stack);
         long now = System.currentTimeMillis();
@@ -157,7 +157,7 @@ public final class ThirdPersonMuzzleFlashRenderer {
         }
     }
 
-    public static void render(ItemStack stack, Matrix4f currentMuzzlePose, MultiBufferSource buffers,
+    public static void render(ItemStack stack, Matrix4f currentMuzzlePose, GwoGeometryBatch buffers,
                               GunDefinition.MuzzleEffectSettings settings) {
         if (!capturePassAllowed(IrisCompat.isRenderingShadowPass())) return;
         if (currentMuzzlePose == null || buffers == null) return;
@@ -169,13 +169,13 @@ public final class ThirdPersonMuzzleFlashRenderer {
         renderTasks(key, buffers, now, currentMuzzlePose);
     }
 
-    public static void render(ItemStack stack, MuzzleEffectResolver.MuzzleEffect effect, MultiBufferSource buffers,
+    public static void render(ItemStack stack, MuzzleEffectResolver.MuzzleEffect effect, GwoGeometryBatch buffers,
                               GunDefinition definition) {
         render(null, stack, effect, buffers, definition);
     }
 
     public static void render(UUID ownerId, ItemStack stack, MuzzleEffectResolver.MuzzleEffect effect,
-                              MultiBufferSource buffers, GunDefinition definition) {
+                              GwoGeometryBatch buffers, GunDefinition definition) {
         if (!capturePassAllowed(IrisCompat.isRenderingShadowPass())) return;
         if (effect == null || effect.rawPose() == null || buffers == null) {
             discardPending(ownerId, stack);
@@ -287,7 +287,7 @@ public final class ThirdPersonMuzzleFlashRenderer {
 
     }
 
-    private static void renderTasks(OwnerQualifiedGunKey key, MultiBufferSource buffers, long now,
+    private static void renderTasks(OwnerQualifiedGunKey key, GwoGeometryBatch buffers, long now,
                                     Matrix4f currentMuzzlePose) {
         renderTasks(key, buffers, now, currentMuzzlePose, (pose, source, startTime, settings) -> {
             MuzzleFlashRenderer.COMMON.render(pose, source, startTime, false, settings,
@@ -296,17 +296,17 @@ public final class ThirdPersonMuzzleFlashRenderer {
         });
     }
 
-    static int renderTasks(String key, MultiBufferSource buffers, long now, TaskSubmitter submitter) {
+    static int renderTasks(String key, GwoGeometryBatch buffers, long now, TaskSubmitter submitter) {
         return renderTasks(OwnerQualifiedGunKey.ownerless(key), buffers, now, null, submitter);
     }
 
-    static int renderTasks(String key, MultiBufferSource buffers, long now,
+    static int renderTasks(String key, GwoGeometryBatch buffers, long now,
                            Matrix4f currentMuzzlePose, TaskSubmitter submitter) {
         return renderTasks(OwnerQualifiedGunKey.ownerless(key), buffers, now,
                 currentMuzzlePose, submitter);
     }
 
-    private static int renderTasks(OwnerQualifiedGunKey key, MultiBufferSource buffers, long now,
+    private static int renderTasks(OwnerQualifiedGunKey key, GwoGeometryBatch buffers, long now,
                                    Matrix4f currentMuzzlePose, TaskSubmitter submitter) {
         int emitted = 0;
         for (Iterator<FlashTask> iterator = TASKS.iterator(); iterator.hasNext();) {
@@ -400,7 +400,7 @@ public final class ThirdPersonMuzzleFlashRenderer {
 
     @FunctionalInterface
     interface TaskSubmitter {
-        boolean submit(PoseStack.Pose pose, MultiBufferSource buffers, long startTime,
+        boolean submit(PoseStack.Pose pose, GwoGeometryBatch buffers, long startTime,
                        GunDefinition.MuzzleEffectSettings settings);
     }
 

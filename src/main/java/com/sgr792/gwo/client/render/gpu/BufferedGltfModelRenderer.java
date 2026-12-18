@@ -1,73 +1,43 @@
 package com.sgr792.gwo.client.render.gpu;
+
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import com.sgr792.gwo.media.RuntimeDrawable;
 
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import org.joml.Vector3f;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexBuffer;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.sgr792.gwo.compat.IrisCompat;
 import com.sgr792.gwo.client.GltfModelCache;
-import com.sgr792.gwo.client.camera.GunWeaponStatus;
 import com.sgr792.gwo.client.model.bone.BoneMeshModel;
 import com.sgr792.gwo.client.model.bone.BoneVertex;
 import com.sgr792.gwo.client.render.GwoRenderPass;
-import com.sgr792.gwo.client.render.IrisExtendRT;
 import com.sgr792.gwo.client.render.direct.DirectRendererGuard;
 import com.sgr792.gwo.client.runtime.RuntimeBoneRenderStatus;
-import com.sgr792.gwo.mixin.VertexBufferAccessor;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
-import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL15;
-import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GL31;
 
 public final class BufferedGltfModelRenderer {
     private static final boolean ENABLED = !Boolean.getBoolean("gwo.disableBufferedGpuModel");
-    private static final boolean CHECK_GL_ERRORS = Boolean.getBoolean("gwo.checkGpuRenderErrors");
     private static final int MAX_BONES = 256;
-    private static final int UBO_BINDING_POINT = 7;
-    private static final ResourceLocation DEFAULT_TEXTURE =
-            ResourceLocation.withDefaultNamespace("textures/misc/white.png");
     private static final int UBO_FLOATS_PER_BONE = 32;
-    /*
-     * Iris extends NEW_ENTITY while BufferBuilder is constructed, adding mc_midTexCoord and
-     * at_tangent to the uploaded VBO. A buffer created before a shader pack is enabled therefore
-     * cannot safely be reused by an Iris entity shader.
-     */
     private static final Map<Object, BufferedModel> BUFFERS = new IdentityHashMap<>();
-    private static boolean bufferLayoutInitialized;
-    private static boolean irisBufferLayout;
-    private static final FloatBuffer BONE_BUFFER = BufferUtils.createFloatBuffer(MAX_BONES * UBO_FLOATS_PER_BONE);
     private static final UboUploadCache UBO_UPLOAD_CACHE = new UboUploadCache();
-    private static final Map<Integer, Map<String, Integer>> UNIFORM_LOCATIONS = new HashMap<>();
-    private static int lastShaderProgram = -1;
-    private static int lastMaterialShaderProgram = -1;
-    private static MaterialUniformState lastMaterialUniforms;
-    private static int transformOverrideShaderProgram = -1;
-    private static int transformOverrideLocation = -2;
-    private static int muzzleFlashShaderProgram = -1;
-    private static int muzzleFlashPositionLocation = -2;
-    private static int muzzleFlashIntensityLocation = -2;
-    private static int muzzleFlashRadiusLocation = -2;
     private static String drawSource = "unknown";
-    private static boolean disabledForSession;
     private static GwoRenderPass renderPass = GwoRenderPass.WORLD_ITEM;
     private static final RenderBatchTracker BATCH_TRACKER = new RenderBatchTracker();
 
@@ -97,18 +67,17 @@ public final class BufferedGltfModelRenderer {
     }
     public static boolean renderNativeRest(GltfModelCache.BakedGltfModel model, GltfRenderMaterial material,
                                             Matrix4f root, int packedLight, String localBone) {
-        if (!ENABLED || disabledForSession || model == null || !model.hasNativePose()
+        if (!ENABLED || model == null || !model.hasNativePose()
                 || invalidMaterial(material) || root == null) return untrackedFailure();
         DirectRendererGuard.assertLegacySubmissionAllowed(drawSource);
-        ShaderInstance shader = GltfShaderResolver.resolve(material, renderPass, IrisCompat.isShaderPackInUse());
-        if (shader == null || !ensureUbo(shader)) return untrackedFailure();
+        BonePipeline shader = GltfShaderResolver.resolve(material, renderPass, IrisCompat.isShaderPackInUse());
+        if (shader == null) return untrackedFailure();
         NativeModelDraw draw = NativeModelDraw.get(model);
         if (!draw.hasGeometry() || localBone != null && !draw.hasPart(localBone)) return untrackedFailure();
-        RenderType type = TransparencyPolicy.isTransparent(material)
-                ? RenderType.entityTranslucent(material.diffuse()) : RenderType.entityCutoutNoCull(material.diffuse());
         invalidateBatchAdjacency();
         try {
-            drawWithShader(type, material, shader, null, false, () -> { if(localBone==null)draw.drawRest(root,packedLight);else draw.drawRestPart(root,packedLight,localBone); });
+            if (localBone == null) draw.drawRest(root, packedLight);
+            else draw.drawRestPart(root, packedLight, localBone);
             return true;
         } finally { invalidateBatchAdjacency(); }
     }
@@ -123,19 +92,16 @@ public final class BufferedGltfModelRenderer {
     public static boolean renderNativeSurfaces(GltfModelCache.BakedGltfModel model,GltfRenderMaterial material,
             com.sgr792.gwo.media.RuntimePose pose,Matrix4f root,int packedLight,
             java.util.function.BiPredicate<String,String> surfaces,BoneSegmentVisibility visible) {
-        if (!ENABLED || disabledForSession || model == null || !model.hasNativePose()
+        if (!ENABLED || model == null || !model.hasNativePose()
                 || invalidMaterial(material) || root == null || pose == null) return untrackedFailure();
         DirectRendererGuard.assertLegacySubmissionAllowed(drawSource);
-        ShaderInstance shader = GltfShaderResolver.resolve(material, renderPass, IrisCompat.isShaderPackInUse());
-        if (shader == null || !ensureUbo(shader)) return untrackedFailure();
+        BonePipeline shader = GltfShaderResolver.resolve(material, renderPass, IrisCompat.isShaderPackInUse());
+        if (shader == null) return untrackedFailure();
         NativeModelDraw draw = NativeModelDraw.get(model);
         if (!draw.hasGeometry()) return untrackedFailure();
-        RenderType type = TransparencyPolicy.isTransparent(material)
-                ? RenderType.entityTranslucent(material.diffuse()) : RenderType.entityCutoutNoCull(material.diffuse());
         invalidateBatchAdjacency();
         try {
-            drawWithShader(type, material, shader, null, false,
-                    () -> draw.drawSurfaces(pose, root, packedLight, surfaces, visible == null ? null : visible::visible));
+            draw.drawSurfaces(pose, root, packedLight, surfaces, visible == null ? null : visible::visible);
             return true;
         } finally { invalidateBatchAdjacency(); }
     }
@@ -151,12 +117,12 @@ public final class BufferedGltfModelRenderer {
 
     private static boolean warmupWithShader(GltfModelCache.BakedGltfModel model, GltfRenderMaterial material) {
         Matrix4f zeroScalePose = new Matrix4f().scaling(0.0F);
-        if (model.hasNativePose()) return renderNativeRest(model, material, zeroScalePose, LightTexture.FULL_BRIGHT);
+        if (model.hasNativePose()) return renderNativeRest(model, material, zeroScalePose, LightCoordsUtil.FULL_BRIGHT);
         RenderType renderType = TransparencyPolicy.isTransparent(material)
-                ? RenderType.entityTranslucent(material.diffuse())
-                : RenderType.entityCutoutNoCull(material.diffuse());
+                ? RenderTypes.entityTranslucent(material.diffuse())
+                : RenderTypes.entityCutout(material.diffuse());
         if (model.boneMeshModel() != null) {
-            return renderBoneMatrices(model, material, zeroScalePose, LightTexture.FULL_BRIGHT,
+            return renderBoneMatrices(model, material, zeroScalePose, LightCoordsUtil.FULL_BRIGHT,
                     boneName -> {
                         GltfModelCache.NodeInfo info = model.nodeInfo(boneName);
                         return info == null ? new Matrix4f() : info.globalTransform();
@@ -164,12 +130,12 @@ public final class BufferedGltfModelRenderer {
                     (boneName, meshName) -> true,
                     renderType);
         }
-        return render(model, material, zeroScalePose, LightTexture.FULL_BRIGHT,
+        return render(model, material, zeroScalePose, LightCoordsUtil.FULL_BRIGHT,
                 (BoneMatrixProvider) bone -> new Matrix4f(),
                 (BoneVisibility) bone -> true);
     }
 
-    public static boolean render(GltfModelCache.BakedGltfModel model, ResourceLocation texture,
+    public static boolean render(GltfModelCache.BakedGltfModel model, Identifier texture,
                                  Matrix4f poseMatrix, int packedLight,
                                  BoneMatrixProvider matrixProvider, BoneVisibility visibility) {
         return render(model, GltfRenderMaterial.of(texture), poseMatrix, packedLight, matrixProvider, visibility);
@@ -181,7 +147,7 @@ public final class BufferedGltfModelRenderer {
         return renderInternal(model, material, poseMatrix, packedLight, null, matrixProvider, visibility);
     }
 
-    public static boolean render(GltfModelCache.BakedGltfModel model, ResourceLocation texture,
+    public static boolean render(GltfModelCache.BakedGltfModel model, Identifier texture,
                                  Matrix4f poseMatrix, int packedLight,
                                  RuntimeStatusProvider statusProvider, BoneVisibility visibility) {
         return render(model, GltfRenderMaterial.of(texture), poseMatrix, packedLight, statusProvider, visibility);
@@ -193,7 +159,7 @@ public final class BufferedGltfModelRenderer {
         return renderInternal(model, material, poseMatrix, packedLight, statusProvider, null, visibility);
     }
 
-    public static boolean renderBoneModel(GltfModelCache.BakedGltfModel model, ResourceLocation texture,
+    public static boolean renderBoneModel(GltfModelCache.BakedGltfModel model, Identifier texture,
                                           Matrix4f poseMatrix, int packedLight,
                                           BoneNameStatusProvider statusProvider,
                                           BoneNameVisibility visibility) {
@@ -205,7 +171,7 @@ public final class BufferedGltfModelRenderer {
                                           BoneNameStatusProvider statusProvider,
                                           BoneNameVisibility visibility) {
         return renderBoneInternal(model, material, poseMatrix, packedLight, statusProvider, visibility,
-                RenderType.entityCutoutNoCull(material.diffuse()));
+                RenderTypes.entityCutout(material.diffuse()));
     }
 
     public static boolean renderBoneModel(GltfModelCache.BakedGltfModel model, GltfRenderMaterial material,
@@ -213,7 +179,7 @@ public final class BufferedGltfModelRenderer {
                                           BoneNameStatusProvider statusProvider,
                                           BoneSegmentVisibility visibility) {
         return renderBoneInternal(model, material, poseMatrix, packedLight, statusProvider, visibility,
-                RenderType.entityCutoutNoCull(material.diffuse()));
+                RenderTypes.entityCutout(material.diffuse()));
     }
 
     public static boolean renderBoneModel(GltfModelCache.BakedGltfModel model, GltfRenderMaterial material,
@@ -232,7 +198,7 @@ public final class BufferedGltfModelRenderer {
         return renderBoneInternal(model, material, poseMatrix, packedLight, statusProvider, visibility, renderType);
     }
 
-    public static boolean renderBoneMatrices(GltfModelCache.BakedGltfModel model, ResourceLocation texture,
+    public static boolean renderBoneMatrices(GltfModelCache.BakedGltfModel model, Identifier texture,
                                              Matrix4f poseMatrix, int packedLight,
                                              BoneNameMatrixProvider matrixProvider,
                                              BoneNameVisibility visibility) {
@@ -244,7 +210,7 @@ public final class BufferedGltfModelRenderer {
                                              BoneNameMatrixProvider matrixProvider,
                                              BoneNameVisibility visibility) {
         return renderBoneMatrixInternal(model, material, poseMatrix, packedLight, matrixProvider, visibility,
-                RenderType.entityCutoutNoCull(material.diffuse()));
+                RenderTypes.entityCutout(material.diffuse()));
     }
 
     public static boolean renderBoneMatrices(GltfModelCache.BakedGltfModel model, GltfRenderMaterial material,
@@ -252,7 +218,7 @@ public final class BufferedGltfModelRenderer {
                                              BoneNameMatrixProvider matrixProvider,
                                              BoneSegmentVisibility visibility) {
         return renderBoneMatrixInternal(model, material, poseMatrix, packedLight, matrixProvider, visibility,
-                RenderType.entityCutoutNoCull(material.diffuse()));
+                RenderTypes.entityCutout(material.diffuse()));
     }
 
     public static boolean renderBoneMatrices(GltfModelCache.BakedGltfModel model, GltfRenderMaterial material,
@@ -287,10 +253,10 @@ public final class BufferedGltfModelRenderer {
                                           Matrix4f poseMatrix, int packedLight,
                                           RuntimeStatusProvider statusProvider,
                                           BoneMatrixProvider matrixProvider, BoneVisibility visibility) {
-        if (!ENABLED || disabledForSession || model.jmeRuntime() == null || invalidMaterial(material)) {
+        if (!ENABLED || model.jmeRuntime() == null || invalidMaterial(material)) {
             return untrackedFailure();
         }
-        ShaderInstance shader = GltfShaderResolver.resolve(
+        BonePipeline shader = GltfShaderResolver.resolve(
                 material, renderPass, IrisCompat.isShaderPackInUse());
         if (shader == null) return untrackedFailure();
         BufferedModel buffer = activeBuffers().computeIfAbsent(model,
@@ -299,20 +265,15 @@ public final class BufferedGltfModelRenderer {
                 || buffer.boneCount() > MAX_BONES) {
             return untrackedFailure();
         }
-        if (!ensureUbo(shader)) return untrackedFailure();
         if (statusProvider != null) {
             buffer.updateStatuses(poseMatrix, packedLight, statusProvider, visibility, true);
         } else {
             buffer.updateStatuses(poseMatrix, packedLight, matrixProvider, visibility, true);
         }
+        if (drawEntityStream(buffer, model, model.boneMeshModel(), material)) return true;
         long uboGeneration = uploadStatuses(buffer, false);
-        RenderType renderType = RenderType.entityCutoutNoCull(material.diffuse());
-        drainGlErrors();
+        RenderType renderType = RenderTypes.entityCutout(material.diffuse());
         drawBuffered(renderType, material, shader, buffer, false, uboGeneration);
-        if (CHECK_GL_ERRORS && GL11.glGetError() != GL11.GL_NO_ERROR) {
-            disabledForSession = true;
-            return untrackedFailure();
-        }
         return true;
     }
 
@@ -330,10 +291,10 @@ public final class BufferedGltfModelRenderer {
                                               BoneNameStatusProvider statusProvider,
                                               BoneSegmentVisibility visibility,
                                               RenderType renderType) {
-        if (!ENABLED || disabledForSession || model.boneMeshModel() == null || invalidMaterial(material)) {
+        if (!ENABLED || model.boneMeshModel() == null || invalidMaterial(material)) {
             return untrackedFailure();
         }
-        ShaderInstance shader = GltfShaderResolver.resolve(
+        BonePipeline shader = GltfShaderResolver.resolve(
                 material, renderPass, IrisCompat.isShaderPackInUse());
         if (shader == null) return untrackedFailure();
         BufferedModel buffer = activeBuffers().computeIfAbsent(model,
@@ -342,16 +303,11 @@ public final class BufferedGltfModelRenderer {
                 || buffer.boneCount() > MAX_BONES) {
             return untrackedFailure();
         }
-        if (!ensureUbo(shader)) return untrackedFailure();
         buffer.updateStatuses(poseMatrix, packedLight, statusProvider, visibility, false);
         if (!buffer.hasVisibleStatus()) return untrackedFailure();
+        if (drawEntityStream(buffer, model, model.boneMeshModel(), material)) return true;
         long uboGeneration = uploadStatuses(buffer, true);
-        drainGlErrors();
         drawBuffered(renderType, material, shader, buffer, true, uboGeneration);
-        if (CHECK_GL_ERRORS && GL11.glGetError() != GL11.GL_NO_ERROR) {
-            disabledForSession = true;
-            return untrackedFailure();
-        }
         return true;
     }
 
@@ -360,10 +316,10 @@ public final class BufferedGltfModelRenderer {
                                                     BoneNameMatrixProvider matrixProvider,
                                                     BoneNameVisibility visibility,
                                                     RenderType renderType) {
-        if (!ENABLED || disabledForSession || model.boneMeshModel() == null || invalidMaterial(material)) {
+        if (!ENABLED || model.boneMeshModel() == null || invalidMaterial(material)) {
             return untrackedFailure();
         }
-        ShaderInstance shader = GltfShaderResolver.resolve(
+        BonePipeline shader = GltfShaderResolver.resolve(
                 material, renderPass, IrisCompat.isShaderPackInUse());
         if (shader == null) return untrackedFailure();
         BufferedModel buffer = activeBuffers().computeIfAbsent(model,
@@ -372,16 +328,11 @@ public final class BufferedGltfModelRenderer {
                 || buffer.boneCount() > MAX_BONES) {
             return untrackedFailure();
         }
-        if (!ensureUbo(shader)) return untrackedFailure();
         buffer.updateStatuses(poseMatrix, packedLight, matrixProvider, visibility, true);
         if (!buffer.hasVisibleStatus()) return untrackedFailure();
+        if (drawEntityStream(buffer, model, model.boneMeshModel(), material)) return true;
         long uboGeneration = uploadStatuses(buffer, false);
-        drainGlErrors();
         drawBuffered(renderType, material, shader, buffer, false, uboGeneration);
-        if (CHECK_GL_ERRORS && GL11.glGetError() != GL11.GL_NO_ERROR) {
-            disabledForSession = true;
-            return untrackedFailure();
-        }
         return true;
     }
 
@@ -390,7 +341,7 @@ public final class BufferedGltfModelRenderer {
                                                     BoneNameMatrixProvider matrixProvider,
                                                     BoneSegmentVisibility visibility,
                                                     RenderType renderType) {
-        if (!ENABLED || disabledForSession || model.boneMeshModel() == null || invalidMaterial(material)) {
+        if (!ENABLED || model.boneMeshModel() == null || invalidMaterial(material)) {
             return untrackedFailure();
         }
         return renderBoneMeshInternal(model, model.boneMeshModel(), material, poseMatrix, packedLight, matrixProvider,
@@ -403,9 +354,9 @@ public final class BufferedGltfModelRenderer {
                                                   BoneNameMatrixProvider matrixProvider,
                                                   BoneSegmentVisibility visibility,
                                                   RenderType renderType) {
-        if (!ENABLED || disabledForSession || boneMeshModel == null || boneMeshModel.isEmpty()
+        if (!ENABLED || boneMeshModel == null || boneMeshModel.isEmpty()
                 || invalidMaterial(material)) return untrackedFailure();
-        ShaderInstance shader = GltfShaderResolver.resolve(
+        BonePipeline shader = GltfShaderResolver.resolve(
                 material, renderPass, IrisCompat.isShaderPackInUse());
         if (shader == null) return untrackedFailure();
         BufferedModel buffer = activeBuffers().computeIfAbsent(bufferKey,
@@ -415,65 +366,28 @@ public final class BufferedGltfModelRenderer {
                 || buffer.boneCount() > MAX_BONES) {
             return untrackedFailure();
         }
-        if (!ensureUbo(shader)) return untrackedFailure();
         buffer.updateStatuses(poseMatrix, packedLight, matrixProvider, visibility, false);
         if (!buffer.hasVisibleStatus()) return untrackedFailure();
+        if (drawEntityStream(buffer, null, boneMeshModel, material)) return true;
         long uboGeneration = uploadStatuses(buffer, true);
-        drainGlErrors();
         drawBuffered(renderType, material, shader, buffer, true, uboGeneration);
-        if (CHECK_GL_ERRORS && GL11.glGetError() != GL11.GL_NO_ERROR) {
-            disabledForSession = true;
-            return untrackedFailure();
-        }
         return true;
     }
 
     public static void clear() {
         closeBuffers();
-        bufferLayoutInitialized = false;
         UBO_UPLOAD_CACHE.clear();
         clearShaderBindings();
     }
 
-    /** Iris may reuse OpenGL program names after destroying a world pipeline. */
     public static void clearShaderBindings() {
         GwoFirstPersonDirectRenderer.clearShaderBindings();
         WeightedGltfMeshRenderer.clearShaderBindings();
-        UNIFORM_LOCATIONS.clear();
-        GltfMaterialUniformUploader.clear();
-        lastShaderProgram = -1;
-        lastMaterialShaderProgram = -1;
-        lastMaterialUniforms = null;
-        transformOverrideShaderProgram = -1;
-        transformOverrideLocation = -2;
-        muzzleFlashShaderProgram = -1;
-        muzzleFlashPositionLocation = -2;
-        muzzleFlashIntensityLocation = -2;
-        muzzleFlashRadiusLocation = -2;
+        UBO_UPLOAD_CACHE.clear();
         invalidateBatchAdjacency();
-        disabledForSession = false;
     }
 
     private static Map<Object, BufferedModel> activeBuffers() {
-        boolean irisActive = IrisCompat.isShaderPackInUse();
-        if (!bufferLayoutInitialized) {
-            bufferLayoutInitialized = true;
-            irisBufferLayout = irisActive;
-        } else if (irisBufferLayout != irisActive) {
-            /*
-             * Shader-pack changes are rare and require a different vertex stride. Drop the old
-             * layout instead of retaining two complete GPU copies of every gun and attachment.
-             */
-            closeBuffers();
-            UBO_UPLOAD_CACHE.clear();
-            invalidateBatchAdjacency();
-            irisBufferLayout = irisActive;
-        }
-        /*
-         * Constructing BufferBuilder with NEW_ENTITY while Iris is active is intentional:
-         * MixinBufferBuilder upgrades it to IrisVertexFormats.ENTITY and computes a smooth
-         * tangent (including handedness) for every emitted GLB triangle.
-         */
         return BUFFERS;
     }
 
@@ -484,7 +398,7 @@ public final class BufferedGltfModelRenderer {
 
     public static void clearOnRenderThread() {
         if (RenderSystem.isOnRenderThread()) clear();
-        else RenderSystem.recordRenderCall(BufferedGltfModelRenderer::clear);
+        else net.minecraft.client.Minecraft.getInstance().execute(BufferedGltfModelRenderer::clear);
     }
 
     public static void invalidateBatchAdjacency() {
@@ -511,9 +425,9 @@ public final class BufferedGltfModelRenderer {
             }
         }
         if (vertexCount == 0 || bones.size() > MAX_BONES) return null;
-        int vertexSize = DefaultVertexFormat.NEW_ENTITY.getVertexSize();
+        int vertexSize = DefaultVertexFormat.ENTITY.getVertexSize();
         try (ByteBufferBuilder byteBuffer = new ByteBufferBuilder(vertexCount * vertexSize)) {
-            BufferBuilder builder = new BufferBuilder(byteBuffer, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.NEW_ENTITY);
+            BufferBuilder builder = BoneMeshUpload.builder(byteBuffer);
             int boneSlot = 0;
         for (GltfModelCache.NodeMesh nodeMesh : model.nodeMeshes()) {
             for (GltfModelCache.Section section : nodeMesh.sections()) {
@@ -526,13 +440,7 @@ public final class BufferedGltfModelRenderer {
                     boneSlot++;
                 }
             }
-            VertexBuffer vertexBuffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-            vertexBuffer.bind();
-            try {
-                vertexBuffer.upload(builder.buildOrThrow());
-            } finally {
-                VertexBuffer.unbind();
-            }
+            GpuBuffer vertexBuffer = BoneMeshUpload.upload(RenderSystem.getDevice(), builder, vertexCount);
             int[] boneArray = new int[bones.size()];
             for (int i = 0; i < bones.size(); i++) {
                 boneArray[i] = bones.get(i);
@@ -545,9 +453,9 @@ public final class BufferedGltfModelRenderer {
         if (model.nativeOnly()) throw new IllegalStateException("Native geometry requires its owning drawable");
         int vertexCount = model.vertexCount();
         if (vertexCount == 0 || model.renderableSegments().size() > MAX_BONES) return null;
-        int vertexSize = DefaultVertexFormat.NEW_ENTITY.getVertexSize();
+        int vertexSize = DefaultVertexFormat.ENTITY.getVertexSize();
         try (ByteBufferBuilder byteBuffer = new ByteBufferBuilder(vertexCount * vertexSize)) {
-            BufferBuilder builder = new BufferBuilder(byteBuffer, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.NEW_ENTITY);
+            BufferBuilder builder = BoneMeshUpload.builder(byteBuffer);
             ArrayList<String> boneNames = new ArrayList<>();
             ArrayList<String> meshNames = new ArrayList<>();
             ArrayList<Integer> vertexStarts = new ArrayList<>();
@@ -563,13 +471,7 @@ public final class BufferedGltfModelRenderer {
                 meshNames.add(segment.meshName());
                 boneSlot++;
             }
-            VertexBuffer vertexBuffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-            vertexBuffer.bind();
-            try {
-                vertexBuffer.upload(builder.buildOrThrow());
-            } finally {
-                VertexBuffer.unbind();
-            }
+            GpuBuffer vertexBuffer = BoneMeshUpload.upload(RenderSystem.getDevice(), builder, vertexCount);
             return new BufferedModel(vertexBuffer, boneNames.toArray(String[]::new),
                     meshNames.toArray(String[]::new), toIntArray(vertexStarts), toIntArray(vertexCounts),
                     vertexCount);
@@ -616,122 +518,114 @@ public final class BufferedGltfModelRenderer {
                 .setNormal(vertex.normalX(), vertex.normalY(), vertex.normalZ());
     }
 
-    private static boolean ensureUbo(ShaderInstance shader) {
-        int shaderProgram = shader.getId();
-        if (shaderProgram == 0) return false;
-        if (shaderProgram != lastShaderProgram) {
-            int blockIndex = GL31.glGetUniformBlockIndex(shaderProgram, "GwoBoneUBO");
-            if (blockIndex == GL31.GL_INVALID_INDEX) {
-                lastShaderProgram = -1;
-                return false;
-            }
-            GL31.glUniformBlockBinding(shaderProgram, blockIndex, UBO_BINDING_POINT);
-            lastShaderProgram = shaderProgram;
-        }
-        return true;
-    }
-
     private static boolean invalidMaterial(GltfRenderMaterial material) {
         return material == null || material.diffuse() == null;
     }
 
-    private static void drawBuffered(RenderType renderType, GltfRenderMaterial material, ShaderInstance shader,
-                                     BufferedModel buffer, boolean drawVisibleRanges, long uboGeneration) {
-            DirectRendererGuard.assertLegacySubmissionAllowed(drawSource);
-            material = PbrBindingPolicy.route(material, IrisCompat.isShaderPackInUse());
-
-            boolean batchCompatible = recordBatchCandidate(renderType, material, shader, buffer,
-                    drawVisibleRanges, uboGeneration);
-            drawWithShader(renderType, material, shader, buffer.vertexBuffer(), batchCompatible, () -> {
-                if (buffer.nativeDrawable != null) buffer.drawNative(drawVisibleRanges);
-                else if (drawVisibleRanges && buffer.hasSegmentRanges())
-                    drawVisibleSegments((VertexBufferAccessor) buffer.vertexBuffer(), buffer);
-                else drawElements((VertexBufferAccessor) buffer.vertexBuffer(), buffer.vertexCount(), 0);
-            });
-    }
-
-    private static void drawWithShader(RenderType renderType, GltfRenderMaterial material, ShaderInstance shader,
-                                       VertexBuffer vertexBuffer, boolean batchCompatible, Runnable submission) {
-            material = PbrBindingPolicy.route(material, IrisCompat.isShaderPackInUse());
-            renderType.setupRenderState();
-            bindMaterialTextures(material, batchCompatible);
-            if (vertexBuffer != null) vertexBuffer.bind();
-            float[] shaderColor = RenderSystem.getShaderColor();
-            float previousR = shaderColor[0];
-            float previousG = shaderColor[1];
-            float previousB = shaderColor[2];
-            float previousA = shaderColor[3];
-            boolean previousDepthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-            boolean previousDepthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
-            boolean previousCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-            boolean previousBlend = GL11.glIsEnabled(GL11.GL_BLEND);
-            IrisTransparentBlendState.Scope transparentBlend = null;
-            boolean shaderApplied = false;
-            try {
-                RenderStateScope.apply(RenderStateScope.ApplyMode.RESTRICT_ONLY,
-                        TransparencyPolicy.isTransparent(material), material.depthWrite(),
-                        material.depthTest(), material.doubleSided());
-                RenderSystem.setShaderColor(previousR, previousG, previousB, previousA);
-                VertexBufferAccessor accessor = (VertexBufferAccessor) vertexBuffer;
-                Matrix4f modelView = RenderSystem.getModelViewMatrix();
-                Matrix4f projection = RenderSystem.getProjectionMatrix();
-                if (IrisCompat.isRenderingShadowPass()) {
-                    projection = IrisCompat.shadowProjectionMatrix(projection);
+    // Same segment/section order as uploadBoneMesh and upload. Use the already
+    // evaluated bone matrices, including attachment visibility and animated normals.
+    private static boolean drawEntityStream(BufferedModel buffer, GltfModelCache.BakedGltfModel model,
+                                            BoneMeshModel mesh, GltfRenderMaterial material) {
+        if (buffer.nativeDrawable != null || !GltfShaderResolver.needsEntityStream(renderPass,
+                IrisCompat.isShaderPackInUse())) return false;
+        var type = TransparencyPolicy.isTransparent(material) ? RenderTypes.entityTranslucent(material.diffuse())
+                : material.doubleSided() ? RenderTypes.entityCutout(material.diffuse())
+                : RenderTypes.entityCutoutCull(material.diffuse());
+        var stream = new EntityStream(GwoGeometryBatch.active().getBuffer(type), Math.round(material.alpha() * 255));
+        int slot = 0;
+        if (mesh != null && !mesh.isEmpty()) {
+            for (var segment : mesh.renderableSegments()) {
+                var status = buffer.statuses[slot++];
+                if (!status.visible) continue;
+                var vertices = segment.vertices();
+                for (int i = 0; i < vertices.size(); i += 3) {
+                    stream.emit(status, vertices.get(i));
+                    stream.emit(status, vertices.get(i + 1));
+                    stream.emit(status, vertices.get(i + 2));
+                    stream.emit(status, vertices.get(i + 2)); // ENTITY consumes quads.
                 }
-                shader.setDefaultUniforms(accessor == null ? VertexFormat.Mode.TRIANGLES : accessor.gwo$getMode(), modelView, projection, Minecraft.getInstance().getWindow());
-                if (IrisCompat.isRenderingShadowPass() && shader.PROJECTION_MATRIX != null) {
-                    shader.PROJECTION_MATRIX.set(IrisCompat.shadowProjectionMatrix(projection));
-                }
-                shader.apply();
-                shaderApplied = true;
-
-                setTransformOverride(shader, 1);
-                uploadMaterialUniformsIfNeeded(shader, material, batchCompatible);
-                uploadMuzzleFlashUniforms(shader);
-                if (PbrBindingPolicy.usesExtendedTargets(renderPass,
-                        IrisCompat.isShaderPackInUse(), IrisCompat.isRenderingShadowPass())) {
-                    // Preparation may reach this hand FBO before a visible hand draw has
-                    // installed our extra attachment. Extend only after binding this FBO.
-                    IrisExtendRT.ensureMuzzleAttachment();
-                    IrisExtendRT.setUpDrawBuffers();
-                }
-                if (PbrBindingPolicy.usesTransparentBlend(material, renderPass,
-                        IrisCompat.isShaderPackInUse(), IrisCompat.isRenderingShadowPass())) {
-                    transparentBlend = IrisTransparentBlendState.begin(renderPass == GwoRenderPass.FIRST_PERSON);
-                }
-                if (transparentBlend == null && PbrBindingPolicy.usesExtendedTargets(renderPass,
-                        IrisCompat.isShaderPackInUse(), IrisCompat.isRenderingShadowPass())) {
-                    transparentBlend = IrisTransparentBlendState.beginEmissionOnly(material.transparent());
-                }
-                submission.run();
-            } finally {
-                if (shaderApplied) {
-                    setTransformOverride(shader, 0);
-                    shader.clear();
-                }
-                if (transparentBlend != null) {
-                    transparentBlend.close();
-                }
-                RenderStateScope.restore(previousR, previousG, previousB, previousA,
-                        previousDepthMask, previousDepthTest, previousCull, previousBlend);
-                VertexBuffer.unbind();
-                renderType.clearRenderState();
             }
+        } else {
+            for (var node : model.nodeMeshes()) {
+                for (var section : node.sections()) {
+                    if (section.dominantJoint() < 0 || section.triangles().isEmpty()) continue;
+                    var status = buffer.statuses[slot++];
+                    if (!status.visible) continue;
+                    for (var triangle : section.triangles()) {
+                        stream.emit(status, triangle.a());
+                        stream.emit(status, triangle.b());
+                        stream.emit(status, triangle.c());
+                        stream.emit(status, triangle.c());
+                    }
+                }
+            }
+        }
+        return true;
     }
 
-    private static boolean recordBatchCandidate(RenderType renderType, GltfRenderMaterial material,
-                                                ShaderInstance shader, BufferedModel buffer,
-                                                boolean drawVisibleRanges, long uboGeneration) {
+    private static final class EntityStream {
+        private final VertexConsumer consumer;
+        private final int alpha;
+        private final Vector3f normal = new Vector3f();
 
-        VertexBufferAccessor accessor = (VertexBufferAccessor) buffer.vertexBuffer();
-        RenderBatchKey.DrawState drawState = new RenderBatchKey.DrawState(accessor == null ? VertexFormat.Mode.TRIANGLES : accessor.gwo$getMode(),
-                accessor == null ? VertexFormat.IndexType.INT : accessor.gwo$getIndexType(), buffer.vertexCount(), drawRangeSignature(buffer, drawVisibleRanges));
-        RenderBatchKey candidate = RenderBatchKey.of(renderPass, renderType, shader.getId(), buffer, drawState,
-                material, TransparencyPolicy.isTransparent(material), drawSource, IrisCompat.isRenderingShadowPass(),
-                buffer, uboGeneration);
-        RenderBatchTracker.Decision decision = BATCH_TRACKER.record(candidate);
+        EntityStream(VertexConsumer consumer, int alpha) {
+            this.consumer = consumer;
+            this.alpha = alpha;
+        }
 
-        return decision.reuseMaterialBindings();
+        void emit(BoneRenderStatus bone, BoneVertex v) {
+            normal.set(v.normalX(), v.normalY(), v.normalZ());
+            emit(bone, v.x(), v.y(), v.z(), v.u(), v.v());
+        }
+
+        void emit(BoneRenderStatus bone, GltfModelCache.Vertex v) {
+            normal.set(v.normal());
+            var p = v.localPosition();
+            emit(bone, p.x, p.y, p.z, v.uv().x, v.uv().y);
+        }
+
+        private void emit(BoneRenderStatus bone, float x, float y, float z, float u, float v) {
+            normal.mul(bone.normal);
+            if (normal.lengthSquared() > 0 && normal.isFinite()) normal.normalize();
+            else normal.set(0, 1, 0);
+            consumer.addVertex(bone.transform, x, y, z).setColor(255, 255, 255, alpha)
+                    .setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(bone.packedLight)
+                    .setNormal(normal.x, normal.y, normal.z);
+        }
+    }
+
+    private static void drawBuffered(RenderType renderType, GltfRenderMaterial material, BonePipeline shader,
+                                     BufferedModel buffer, boolean drawVisibleRanges, long uboGeneration) {
+        DirectRendererGuard.assertLegacySubmissionAllowed(drawSource);
+        if (GltfShaderResolver.warming()) return; // Geometry was uploaded and the pipelines are precompiled.
+        if (buffer.nativeDrawable != null) {
+            buffer.drawNative(drawVisibleRanges);
+            return;
+        }
+        var routed = PbrBindingPolicy.route(material, IrisCompat.isShaderPackInUse());
+        var state = new RenderBatchKey.DrawState(PrimitiveTopology.TRIANGLES, "nonindexed",
+                buffer.vertexCount, drawRangeSignature(buffer, drawVisibleRanges));
+        BATCH_TRACKER.record(RenderBatchKey.of(renderPass, renderType, shader.ordinal() + 1, buffer, state,
+                routed, TransparencyPolicy.isTransparent(routed), drawSource, IrisCompat.isRenderingShadowPass(),
+                buffer, uboGeneration));
+        int[] ranges = drawVisibleRanges && buffer.hasSegmentRanges()
+                ? visibleSegments(buffer) : new int[] {0, buffer.vertexCount};
+        BoneFeatureRenderer.submit(buffer.vertexBuffer, null, buffer.palette, ranges, routed, material.opticalSurface());
+    }
+
+    private static int[] visibleSegments(BufferedModel buffer) {
+        var ranges = new int[buffer.statuses.length * 2];
+        int count = 0;
+        for (var status : buffer.statuses) {
+            if (!status.visible || status.vertexStart < 0 || status.vertexCount <= 0) continue;
+            if (count > 0 && ranges[count - 2] + ranges[count - 1] == status.vertexStart)
+                ranges[count - 1] += status.vertexCount;
+            else {
+                ranges[count++] = status.vertexStart;
+                ranges[count++] = status.vertexCount;
+            }
+        }
+        return java.util.Arrays.copyOf(ranges, count);
     }
 
     private static long drawRangeSignature(BufferedModel buffer, boolean drawVisibleRanges) {
@@ -747,140 +641,24 @@ public final class BufferedGltfModelRenderer {
         return hash;
     }
 
-    private static void bindMaterialTextures(GltfRenderMaterial material, boolean skipIfAlreadyBound) {
-        if (PbrBindingPolicy.usesShaderPackMaterial(renderPass, IrisCompat.isShaderPackInUse())) {
-            PbrTextureBinder.bindTrackedMaterial(material, DEFAULT_TEXTURE);
-            return;
-        }
-        if (skipIfAlreadyBound) {
-
-            return;
-        }
-        RenderSystem.setShaderTexture(0, material.textureOrDefault(0, DEFAULT_TEXTURE));
-        RenderSystem.setShaderTexture(1, material.textureOrDefault(1, DEFAULT_TEXTURE));
-        RenderSystem.setShaderTexture(3, material.textureOrDefault(3, DEFAULT_TEXTURE));
-        RenderSystem.setShaderTexture(4, material.textureOrDefault(4, DEFAULT_TEXTURE));
-        RenderSystem.setShaderTexture(5, material.textureOrDefault(5, DEFAULT_TEXTURE));
-        RenderSystem.setShaderTexture(6, material.textureOrDefault(6, DEFAULT_TEXTURE));
-
-    }
-
-    private static void drawElements(VertexBufferAccessor accessor, int vertexCount, int indexOffset) {
-        VertexFormat.IndexType indexType = accessor.gwo$getIndexType();
-        GlStateManager._drawElements(accessor.gwo$getMode().asGLMode, vertexCount,
-                indexType.asGLType, (long) indexOffset * indexType.bytes);
-    }
-
-    private static void drawVisibleSegments(VertexBufferAccessor accessor, BufferedModel buffer) {
-        int rangeStart = -1;
-        int rangeCount = 0;
-        for (BoneRenderStatus status : buffer.statuses()) {
-            if (!status.visible || status.vertexStart < 0 || status.vertexCount <= 0) {
-                if (rangeStart >= 0) {
-                    drawElements(accessor, rangeCount, rangeStart);
-                    rangeStart = -1;
-                    rangeCount = 0;
-                }
-                continue;
-            }
-            if (rangeStart >= 0 && status.vertexStart == rangeStart + rangeCount) {
-                rangeCount += status.vertexCount;
-                continue;
-            }
-            if (rangeStart >= 0) drawElements(accessor, rangeCount, rangeStart);
-            rangeStart = status.vertexStart;
-            rangeCount = status.vertexCount;
-        }
-        if (rangeStart >= 0) drawElements(accessor, rangeCount, rangeStart);
-    }
-
-    private static void setTransformOverride(ShaderInstance shader, int value) {
-        // The legacy palette already contains the complete weapon root matrix. Reset the direct
-        // renderer's separate-root switch because Iris shader programs are shared across paths.
-        setIntUniform(shader, "GwoUseWeaponRoot", 0);
-        setIntUniform(shader, "GwoBoneBase", 0);
-        Uniform uniform = shader.getUniform("GwoDoTransformOverride");
-        if (uniform != null) {
-            uniform.set(value);
-            uniform.upload();
-            return;
-        }
-        int location = transformOverrideLocation(shader);
-        if (location != -1) {
-            GL20.glUniform1i(location, value);
-        }
-    }
-
-    private static int transformOverrideLocation(ShaderInstance shader) {
-        int shaderId = shader.getId();
-        if (shaderId != transformOverrideShaderProgram) {
-            transformOverrideShaderProgram = shaderId;
-            transformOverrideLocation = GL20.glGetUniformLocation(shaderId, "GwoDoTransformOverride");
-        }
-        return transformOverrideLocation;
-    }
-
-    private static void uploadMaterialUniformsIfNeeded(ShaderInstance shader, GltfRenderMaterial material,
-                                                       boolean batchCompatible) {
-        int shaderProgram = shader.getId();
-        MaterialUniformState state = MaterialUniformState.of(material);
-        if (material.animatedSurface() == null && batchCompatible && shaderProgram == lastMaterialShaderProgram && state.equals(lastMaterialUniforms)) {
-            return;
-        }
-        GltfMaterialUniformUploader.upload(shader, material, 1.0F, false);
-
-        lastMaterialShaderProgram = shaderProgram;
-        lastMaterialUniforms = state;
-    }
-
-    private static void setIntUniform(ShaderInstance shader, String name, int value) {
-        Uniform uniform = shader.getUniform(name);
-        if (uniform != null) {
-            uniform.set(value);
-            uniform.upload();
-            return;
-        }
-        int location = uniformLocation(shader.getId(), name);
-        if (location != -1) {
-            GL20.glUniform1i(location, value);
-        }
-    }
-
-    private static int uniformLocation(int shaderProgram, String name) {
-        return UNIFORM_LOCATIONS.computeIfAbsent(shaderProgram, ignored -> new HashMap<>())
-                .computeIfAbsent(name, uniform -> GL20.glGetUniformLocation(shaderProgram, uniform));
-    }
-
     private static long uploadStatuses(BufferedModel buffer, boolean drawVisibleRanges) {
-            BoneRenderStatus[] statuses = buffer.statuses();
-            boolean hasSegmentRanges = buffer.hasSegmentRanges();
-            long hash = statusHash(statuses, drawVisibleRanges, hasSegmentRanges);
-            int bufferUboId = buffer.ensureUbo();
-            if (bufferUboId == -1) {
-                return hash;
-            }
-            if (UBO_UPLOAD_CACHE.isReusable(buffer, hash)) {
-                GL31.glBindBufferBase(GL31.GL_UNIFORM_BUFFER, UBO_BINDING_POINT, bufferUboId);
-
-                return hash;
-            }
-
-            BONE_BUFFER.clear();
-            for (BoneRenderStatus status : statuses) {
-                BonePaletteWriter.putMatrix(BONE_BUFFER, status.transform);
-                loadMat3(status.normal);
-                BONE_BUFFER.put((float) (status.packedLight & 0xFFFF));
-                BONE_BUFFER.put((float) ((status.packedLight >> 16) & 0xFFFF));
-                BONE_BUFFER.put(UboUploadPolicy.visibleUniform(drawVisibleRanges, hasSegmentRanges, status.visible));
-                BONE_BUFFER.put(0.0F);
-            }
-            BONE_BUFFER.flip();
-            GL15.glBindBuffer(GL31.GL_UNIFORM_BUFFER, bufferUboId);
-            GL15.glBufferSubData(GL31.GL_UNIFORM_BUFFER, 0, BONE_BUFFER);
-            GL15.glBindBuffer(GL31.GL_UNIFORM_BUFFER, 0);
-            GL31.glBindBufferBase(GL31.GL_UNIFORM_BUFFER, UBO_BINDING_POINT, bufferUboId);
-            UBO_UPLOAD_CACHE.markUploaded(buffer, hash);
-            return hash;
+        boolean segmented = buffer.hasSegmentRanges();
+        long hash = statusHash(buffer.statuses, drawVisibleRanges, segmented);
+        if (UBO_UPLOAD_CACHE.isReusable(buffer, hash) && buffer.palette != null) return hash;
+        // Snapshot before deferring the draw. Several players can share the same geometry.
+        var data = FloatBuffer.allocate(buffer.statuses.length * UBO_FLOATS_PER_BONE);
+        for (var status : buffer.statuses) {
+            BonePaletteWriter.putMatrix(data, status.transform);
+            Matrix3f n = status.normal;
+            data.put(n.m00()).put(n.m01()).put(n.m02()).put(0);
+            data.put(n.m10()).put(n.m11()).put(n.m12()).put(0);
+            data.put(n.m20()).put(n.m21()).put(n.m22()).put(0);
+            data.put(status.packedLight & 0xffff).put(status.packedLight >>> 16);
+            data.put(UboUploadPolicy.visibleUniform(drawVisibleRanges, segmented, status.visible)).put(0);
+        }
+        buffer.palette = data.array();
+        UBO_UPLOAD_CACHE.markUploaded(buffer, hash);
+        return hash;
     }
 
     private static long statusHash(BoneRenderStatus[] statuses, boolean drawVisibleRanges, boolean hasSegmentRanges) {
@@ -914,46 +692,6 @@ public final class BufferedGltfModelRenderer {
         hash = hash * 31 + Float.floatToIntBits(matrix.m32());
         hash = hash * 31 + Float.floatToIntBits(matrix.m33());
         return hash;
-    }
-
-    private static void uploadMuzzleFlashUniforms(ShaderInstance shader) {
-        int shaderId = shader.getId();
-        if (shaderId != muzzleFlashShaderProgram) {
-            muzzleFlashShaderProgram = shaderId;
-            muzzleFlashPositionLocation = GL20.glGetUniformLocation(shaderId, "MuzzleFlashPosition");
-            muzzleFlashIntensityLocation = GL20.glGetUniformLocation(shaderId, "MuzzleFlashIntensity");
-            muzzleFlashRadiusLocation = GL20.glGetUniformLocation(shaderId, "MuzzleFlashRadius");
-        }
-        if (muzzleFlashPositionLocation == -1 || muzzleFlashIntensityLocation == -1
-                || muzzleFlashRadiusLocation == -1) return;
-        GunWeaponStatus status = GunWeaponStatus.INSTANCE;
-        float intensity = status.muzzleFlashIntensity();
-        if (intensity <= 0.0F) {
-            GL20.glUniform1f(muzzleFlashIntensityLocation, 0.0F);
-            return;
-        }
-        org.joml.Vector3f position = status.muzzleFlashPosition();
-        if (position == null) {
-            GL20.glUniform1f(muzzleFlashIntensityLocation, 0.0F);
-            return;
-        }
-        GL20.glUniform3f(muzzleFlashPositionLocation, position.x, position.y, position.z);
-        GL20.glUniform1f(muzzleFlashIntensityLocation, intensity);
-        GL20.glUniform1f(muzzleFlashRadiusLocation, status.muzzleFlashRadius());
-    }
-
-    private static void loadMat3(Matrix3f matrix) {
-        BONE_BUFFER.put(matrix.m00()).put(matrix.m01()).put(matrix.m02()).put(0.0F);
-        BONE_BUFFER.put(matrix.m10()).put(matrix.m11()).put(matrix.m12()).put(0.0F);
-        BONE_BUFFER.put(matrix.m20()).put(matrix.m21()).put(matrix.m22()).put(0.0F);
-    }
-
-    private static void drainGlErrors() {
-        if (!CHECK_GL_ERRORS) {
-            return;
-        }
-        while (GL11.glGetError() != GL11.GL_NO_ERROR) {
-        }
     }
 
     @FunctionalInterface
@@ -1013,23 +751,10 @@ public final class BufferedGltfModelRenderer {
         }
     }
 
-    private record MaterialUniformState(boolean hasNormal, boolean hasSpecular, boolean hasRoughness,
-                                        boolean hasMetallic, boolean hasEmissive,
-                                        float specularStrength, float roughnessValue,
-                                        float metallicValue, float emissiveStrength,
-                                        float alpha, com.sgr792.gwo.content.AnimatedSurfaceSettings animatedSurface) {
-        static MaterialUniformState of(GltfRenderMaterial material) {
-            return new MaterialUniformState(material.hasNormal(), material.hasSpecular(), material.hasRoughness(),
-                    material.hasMetallic(), material.hasEmissive(),
-                    material.specularStrength(), material.roughnessValue(),
-                    material.metallicValue(), material.emissiveStrength(), material.alpha(), material.animatedSurface());
-        }
-    }
-
     private static final class BufferedModel {
-        private final VertexBuffer vertexBuffer;
+        private final GpuBuffer vertexBuffer;
         private com.sgr792.gwo.media.RuntimeDrawable nativeDrawable;
-        private boolean invalid() { return nativeDrawable == null && (vertexBuffer == null || vertexBuffer.isInvalid()); }
+        private boolean invalid() { return nativeDrawable == null && (vertexBuffer == null || vertexBuffer.isClosed()); }
         private void drawNative(boolean visibleOnly) {
             try {
                 for (int i=0;i<statuses.length;i++) if (!visibleOnly || statuses[i].visible) com.sgr792.gwo.compat.IrisCompat.drawNative(nativeDrawable,i,null);
@@ -1037,9 +762,9 @@ public final class BufferedGltfModelRenderer {
         }
         private final BoneRenderStatus[] statuses;
         private final int vertexCount;
-        private int uboId = -1;
+        private float[] palette;
 
-        private BufferedModel(VertexBuffer vertexBuffer, int[] bones, int vertexCount) {
+        private BufferedModel(GpuBuffer vertexBuffer, int[] bones, int vertexCount) {
             this.vertexBuffer = vertexBuffer;
             this.statuses = new BoneRenderStatus[bones.length];
             this.vertexCount = vertexCount;
@@ -1048,7 +773,7 @@ public final class BufferedGltfModelRenderer {
             }
         }
 
-        private BufferedModel(VertexBuffer vertexBuffer, String[] boneNames, String[] meshNames,
+        private BufferedModel(GpuBuffer vertexBuffer, String[] boneNames, String[] meshNames,
                               int[] vertexStarts, int[] vertexCounts, int vertexCount) {
             this.vertexBuffer = vertexBuffer;
             this.statuses = new BoneRenderStatus[boneNames.length];
@@ -1062,7 +787,7 @@ public final class BufferedGltfModelRenderer {
             }
         }
 
-        private VertexBuffer vertexBuffer() {
+        private GpuBuffer vertexBuffer() {
             return vertexBuffer;
         }
 
@@ -1078,18 +803,6 @@ public final class BufferedGltfModelRenderer {
             return statuses;
         }
 
-        private int ensureUbo() {
-            if (uboId != -1) {
-                return uboId;
-            }
-            uboId = GL15.glGenBuffers();
-            GL15.glBindBuffer(GL31.GL_UNIFORM_BUFFER, uboId);
-            GL15.glBufferData(GL31.GL_UNIFORM_BUFFER, (long) MAX_BONES * UBO_FLOATS_PER_BONE * Float.BYTES,
-                    GL15.GL_DYNAMIC_DRAW);
-            GL15.glBindBuffer(GL31.GL_UNIFORM_BUFFER, 0);
-            return uboId;
-        }
-
         private void close() {
             if (vertexBuffer != null) vertexBuffer.close();
             if (nativeDrawable != null) {
@@ -1097,18 +810,10 @@ public final class BufferedGltfModelRenderer {
                 Runnable release = () -> {
                     try { drawable.close(); } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
                 };
-                if (RenderSystem.isOnRenderThread()) release.run(); else RenderSystem.recordRenderCall(release::run);
+                if (RenderSystem.isOnRenderThread()) release.run(); else net.minecraft.client.Minecraft.getInstance().execute(release::run);
                 nativeDrawable = null;
             }
-            if (uboId != -1) {
-                int id = uboId;
-                if (RenderSystem.isOnRenderThread()) {
-                    GL15.glDeleteBuffers(id);
-                } else {
-                    RenderSystem.recordRenderCall(() -> GL15.glDeleteBuffers(id));
-                }
-                uboId = -1;
-            }
+            palette = null;
         }
 
         private boolean hasSegmentRanges() {

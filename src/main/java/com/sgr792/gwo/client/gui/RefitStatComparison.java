@@ -32,7 +32,7 @@ final class RefitStatComparison {
     }
 
     private static Row row(String key, CompoundTag before, CompoundTag after, boolean lowerBetter, String unit) {
-        return new Row(key, before.getFloat(key), after.getFloat(key), lowerBetter, unit);
+        return new Row(key, before.getFloatOr(key, 0.0F), after.getFloatOr(key, 0.0F), lowerBetter, unit);
     }
 
     static final class Row {

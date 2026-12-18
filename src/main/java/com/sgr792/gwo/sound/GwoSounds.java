@@ -9,7 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.IEventBus;
@@ -18,13 +18,13 @@ import org.slf4j.Logger;
 
 public final class GwoSounds {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final Set<ResourceLocation> REGISTERED = new LinkedHashSet<>();
-    private static final Map<ResourceLocation, SoundEvent> SOUND_CACHE = new HashMap<>();
+    private static final Set<Identifier> REGISTERED = new LinkedHashSet<>();
+    private static final Map<Identifier, SoundEvent> SOUND_CACHE = new HashMap<>();
     private static final Map<String, Long> LAST_PLAYED = new HashMap<>();
     private static volatile Method clientManagedPlay;
 
     public static final DeferredRegister<SoundEvent> SOUNDS =
-            DeferredRegister.create(BuiltInRegistries.SOUND_EVENT, GwoMod.MOD_ID);
+            DeferredRegister.create(net.minecraft.core.registries.Registries.SOUND_EVENT, GwoMod.MOD_ID);
     public static final net.neoforged.neoforge.registries.DeferredHolder<SoundEvent, SoundEvent> ARMOR_PLATE_OPEN =
             SOUNDS.register("armor_plate_open", () -> SoundEvent.createVariableRangeEvent(id("armor_plate_open")));
     public static final net.neoforged.neoforge.registries.DeferredHolder<SoundEvent, SoundEvent> ARMOR_PLATE_INSERT_RAISE =
@@ -44,18 +44,18 @@ public final class GwoSounds {
     private GwoSounds() {
     }
 
-    public static ResourceLocation id(String name) {
-        return ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, name);
+    public static Identifier id(String name) {
+        return Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, name);
     }
 
-    public static void play(float volume, float pitch, Player player, ResourceLocation soundId) {
+    public static void play(float volume, float pitch, Player player, Identifier soundId) {
         if (player == null || soundId == null) return;
         SoundEvent sound = sound(soundId);
         if (sound == null) return;
         play(volume, pitch, player, sound);
     }
 
-    public static void playThrottled(float volume, float pitch, Player player, ResourceLocation soundId,
+    public static void playThrottled(float volume, float pitch, Player player, Identifier soundId,
                                      String channel, long minIntervalMs) {
         if (player == null || soundId == null) return;
         if (!allow(player, soundId, channel, minIntervalMs)) return;
@@ -75,7 +75,7 @@ public final class GwoSounds {
     }
 
     public static void play(float volume, float pitch, double x, double y, double z,
-                            Player player, ResourceLocation soundId) {
+                            Player player, Identifier soundId) {
         if (player == null || soundId == null) return;
         SoundEvent sound = sound(soundId);
         if (sound == null) return;
@@ -83,15 +83,15 @@ public final class GwoSounds {
     }
 
     public static void playThrottled(float volume, float pitch, double x, double y, double z,
-                                     Player player, ResourceLocation soundId, String channel,
+                                     Player player, Identifier soundId, String channel,
                                      long minIntervalMs) {
         if (player == null || soundId == null) return;
         if (!allow(player, soundId, channel, minIntervalMs)) return;
         play(volume, pitch, x, y, z, player, soundId);
     }
 
-    private static SoundEvent sound(ResourceLocation soundId) {
-        return SOUND_CACHE.computeIfAbsent(soundId, BuiltInRegistries.SOUND_EVENT::get);
+    private static SoundEvent sound(Identifier soundId) {
+        return SOUND_CACHE.computeIfAbsent(soundId, BuiltInRegistries.SOUND_EVENT::getValue);
     }
 
     private static void playClientManaged(Player player, SoundEvent sound, float volume,
@@ -110,7 +110,7 @@ public final class GwoSounds {
         }
     }
 
-    private static boolean allow(Player player, ResourceLocation soundId, String channel, long minIntervalMs) {
+    private static boolean allow(Player player, Identifier soundId, String channel, long minIntervalMs) {
         if (minIntervalMs <= 0L) return true;
         String key = player.getUUID() + "|" + (channel == null || channel.isBlank() ? soundId.toString() : channel);
         long now = System.currentTimeMillis();
@@ -141,7 +141,7 @@ public final class GwoSounds {
         }
     }
 
-    private static void registerDeclaredSound(ResourceLocation id) {
+    private static void registerDeclaredSound(Identifier id) {
         if (!GwoMod.MOD_ID.equals(id.getNamespace())) {
             LOGGER.warn("Skipping sound event {} because gwo can only register {} namespace sound events",
                     id, GwoMod.MOD_ID);

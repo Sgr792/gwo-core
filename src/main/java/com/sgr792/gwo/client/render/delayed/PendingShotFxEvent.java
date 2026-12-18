@@ -1,7 +1,7 @@
 package com.sgr792.gwo.client.render.delayed;
 
 import com.sgr792.gwo.content.GunDefinition;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
@@ -9,11 +9,11 @@ import org.joml.Matrix4f;
 public record PendingShotFxEvent(String sourceGunId, long sourceFireEventId, long gameTime,
                                  Vec3 direction, Vec3 rayEndpoint,
                                  GunDefinition.MuzzleEffectSettings muzzleSettings,
-                                 ResourceLocation firedAmmoId,
+                                 Identifier firedAmmoId,
                                  boolean includeTracer, com.sgr792.gwo.item.WeaponHand hand) {
     public PendingShotFxEvent(String sourceGunId, long sourceFireEventId, long gameTime,
                               Vec3 direction, Vec3 rayEndpoint, GunDefinition.MuzzleEffectSettings settings,
-                              ResourceLocation ammo, boolean includeTracer) {
+                              Identifier ammo, boolean includeTracer) {
         this(sourceGunId, sourceFireEventId, gameTime, direction, rayEndpoint, settings, ammo,
                 includeTracer, com.sgr792.gwo.item.WeaponHand.SINGLE);
     }

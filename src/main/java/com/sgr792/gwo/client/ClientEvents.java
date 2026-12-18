@@ -72,7 +72,7 @@ import com.sgr792.gwo.network.ModPayloads.MeleePayload;
 import com.sgr792.gwo.runtime.ActionCatalog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -80,7 +80,6 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class ClientEvents {
     static final GltfGunRenderer GUN_RENDERER = new GltfGunRenderer();
@@ -172,7 +171,7 @@ public final class ClientEvents {
             HitFeedbackPlayer.tick();
             ClientNetworkActionQueue.drain();
             ClientAmmoPrediction.reapply(minecraft.player.getMainHandItem());
-            boolean screenOpen = minecraft.screen != null;
+            boolean screenOpen = minecraft.gui.screen() != null;
             boolean plating = tickArmorHandoff(minecraft, screenOpen);
             screenOpen = tickScreenInput(minecraft, screenOpen, plating);
             tickAnimationAndWarmup(minecraft);
@@ -181,7 +180,7 @@ public final class ClientEvents {
             ClientWeaponHandoffHandler.HandoffState handoffState = WEAPON_HANDOFF.tick(
                     minecraft.player, GameBus::triggerDrawHolsterAnimation);
             ItemStack gun = handoffState.gun();
-            ResourceLocation heldGun = handoffState.contentId();
+            Identifier heldGun = handoffState.contentId();
             GunDefinition definition = handoffState.definition();
             consumeInspectAndAim(minecraft, gun, screenOpen, plating);
             boolean gameplayAiming = tickAiming(minecraft, gun, definition, screenOpen, plating);
@@ -202,9 +201,9 @@ public final class ClientEvents {
             if (minecraft.player == null) return;
             if (CONTENT_SYNC.requested()) {
                 var reply = CONTENT_SYNC.poll(minecraft.getConnection(), minecraft.hasSingleplayerServer(),
-                        net.minecraft.Util.ioPool());
+                        net.minecraft.util.Util.ioPool());
                 if (reply != null) {
-                    PacketDistributor.sendToServer(new ContentManifestPayload(reply.generation(), reply.digest()));
+                    net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ContentManifestPayload(reply.generation(), reply.digest()));
                 }
             }
             if (RuntimeGunClient.INSTANCE.contentDefinitionsChanged()) {
@@ -311,7 +310,7 @@ public final class ClientEvents {
             while (!screenOpen && ClientInputEventHandler.consumeRefit()) {
                 GunRefitScreen.openForMainHand();
                 ClientInputEventHandler.clearAim();
-                screenOpen = minecraft.screen != null;
+                screenOpen = minecraft.gui.screen() != null;
             }
             return screenOpen;
         }
@@ -354,7 +353,7 @@ public final class ClientEvents {
                     boolean enabled = com.sgr792.gwo.client.render.fx.FlashlightModuleRenderer.hasInstalled(laserGun, laserDefinition)
                             ? !GunData.laserEnabled(laserGun) : LaserModuleRenderer.nextLaserEnabled(laserGun);
                     GunData.setLaserEnabled(laserGun, enabled);
-                    PacketDistributor.sendToServer(new LaserTogglePayload(GunData.identityId(laserGun), enabled));
+                    net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new LaserTogglePayload(GunData.identityId(laserGun), enabled));
                 }
             }
         }
@@ -528,7 +527,7 @@ public final class ClientEvents {
                     case CHARGE -> {
                         if (!attackWasDown) {
                             activeChargeIdentity = GunData.identityId(gun);
-                            PacketDistributor.sendToServer(new ChargeStatePayload(activeChargeIdentity, true));
+                            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ChargeStatePayload(activeChargeIdentity, true));
                         }
                         float chargeProgress = definition == null || definition.chargeMaxTicks() <= 0
                                 ? 0.0F : Math.clamp(attackTicks / (float) definition.chargeMaxTicks(), 0.0F, 1.0F);
@@ -598,7 +597,7 @@ public final class ClientEvents {
             String identity = GunData.identityId(gun);
             RuntimeGunClient.INSTANCE.inputs().request(actionId, identity, ttlMs, () -> {
                 Minecraft minecraft = Minecraft.getInstance();
-                if (minecraft.player == null || minecraft.screen != null
+                if (minecraft.player == null || minecraft.gui.screen() != null
                         || !identity.equals(GunData.identityId(minecraft.player.getMainHandItem()))) {
                     return com.sgr792.gwo.client.runtime.RuntimeInputBuffer.Outcome.DROP;
                 }
@@ -637,7 +636,7 @@ public final class ClientEvents {
             long requestId = ClientGunActionSequences.next(identityId);
             if (!RuntimeGunClient.INSTANCE.tasks().start(switchTask, requestId).startedNow()) return false;
             ClientFireModePrediction.predict(gun, targetMode, requestId);
-            PacketDistributor.sendToServer(new CycleModePayload(identityId, requestId));
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new CycleModePayload(identityId, requestId));
             return true;
         }
 
@@ -655,7 +654,7 @@ public final class ClientEvents {
             if (!RuntimeGunClient.INSTANCE.tasks().start(task, requestId).startedNow()) return false;
             ClientFireLoopController.stop();
             GunCameraSystem.cancelModelRecoilForAction();
-            PacketDistributor.sendToServer(new CycleModePayload(identity, requestId));
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new CycleModePayload(identity, requestId));
             return true;
         }
 
@@ -678,7 +677,7 @@ public final class ClientEvents {
                     && definition.perRoundReload().enabled()) {
                 int ammo = GunData.ammo(gun);
                 int capacity = GunData.capacity(gun);
-                ResourceLocation ammoId = GunAmmoResolver.reloadAmmo(gun, definition);
+                Identifier ammoId = GunAmmoResolver.reloadAmmo(gun, definition);
                 if (GunAmmoResolver.ammoChangePending(gun, definition)) {
                     return false;
                 }
@@ -750,7 +749,7 @@ public final class ClientEvents {
                     reloadPhases(animationState, reloadState, definition),
                     reloadPhaseRules(animationState, reloadState, definition),
                     definition == null ? null : definition.reloadBones(), reloadPlan,
-                    reloadIdentity, () -> PacketDistributor.sendToServer(new ReloadPayload(actionId, reloadIdentity,
+                    reloadIdentity, () -> net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ReloadPayload(actionId, reloadIdentity,
                             reloadRequestId, actionRemainingMs)), gun,
                     reloadMachinePlan, reloadSelection.transitionSeconds()), reloadRequestId).startedNow();
             if (accepted) {
@@ -784,7 +783,7 @@ public final class ClientEvents {
             if (!changed && !keepAlive) {
                 return;
             }
-            PacketDistributor.sendToServer(new AimStatePayload(payloadIdentity, payloadAiming));
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new AimStatePayload(payloadIdentity, payloadAiming));
             lastSyncedThirdPersonAiming = payloadAiming;
             lastSyncedThirdPersonAimIdentity = payloadAiming ? payloadIdentity : "";
             lastSyncedThirdPersonAimMs = now;
@@ -800,7 +799,7 @@ public final class ClientEvents {
         public static void hideStowedGunInFirstPersonOffhand(RenderHandEvent event) {
             if (event.getHand() != net.minecraft.world.InteractionHand.OFF_HAND) return;
             if (StowedGunLayer.hidesFirstPersonOffhand(event.getItemStack())) {
-                // Swap-hands updates the inventory before ItemInHandRenderer releases its cached
+                // Swap-hands updates the inventory before FirstPersonHandsAndItemsRenderer releases its cached
                 // offhand stack. Suppress that stale frame as well as the ordinary stowed frame,
                 // otherwise the gun flashes at the lower-left before its authored draw begins.
                 event.setCanceled(true);
@@ -811,7 +810,7 @@ public final class ClientEvents {
             String identity = activeChargeIdentity;
             activeChargeIdentity = "";
             if (identity.isBlank()) return;
-            Runnable send = () -> PacketDistributor.sendToServer(new ChargeStatePayload(identity, false));
+            Runnable send = () -> net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ChargeStatePayload(identity, false));
             if (deferred) ClientNetworkActionQueue.enqueue(send);
             else send.run();
         }
@@ -920,7 +919,7 @@ public final class ClientEvents {
             GunSprintingHandler.INSTANCE.exitSprinting(Math.max(1, Math.round(duration * 20.0F)));
             RuntimeGunClient.INSTANCE.animations().clear(GunAnimationHandler.RECOIL);
             GunCameraSystem.cancelModelRecoilForAction();
-            PacketDistributor.sendToServer(new MeleePayload(actionId, stateName, identityId, requestId));
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new MeleePayload(actionId, stateName, identityId, requestId));
             return true;
         }
 
@@ -1021,7 +1020,7 @@ public final class ClientEvents {
             IAmmoSource.ReloadPlan plan = contentGun.getModule().reloadPlan(gun, aiming);
             if (plan.allowed() && player != null) {
                 GunDefinition definition = WeaponContentRegistry.get(GunData.contentId(gun));
-                ResourceLocation ammoId = GunAmmoResolver.reloadAmmo(gun, definition);
+                Identifier ammoId = GunAmmoResolver.reloadAmmo(gun, definition);
                 int reserveAmmo = GunPlayerModePolicy.matchingAmmoCount(player, ammoId);
                 boolean changingType = GunAmmoResolver.ammoChangePending(gun, definition);
                 AmmoRefitTransaction.Plan exchangePlan = AmmoRefitTransaction.plan(
@@ -1070,8 +1069,8 @@ public final class ClientEvents {
                     String identityId = GunData.identityId(gun);
                     long requestId = ClientGunActionSequences.next(identityId);
                     // Keep the server-side ADS gate current when V is pressed on the first ADS tick.
-                    PacketDistributor.sendToServer(new AimStatePayload(identityId, true));
-                    PacketDistributor.sendToServer(new HybridSightTogglePayload(
+                    net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new AimStatePayload(identityId, true));
+                    net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new HybridSightTogglePayload(
                             identityId, requestId, enabled));
                     continue;
                 }
@@ -1084,8 +1083,8 @@ public final class ClientEvents {
                         String identityId = GunData.identityId(gun);
                         long requestId = ClientGunActionSequences.next(identityId);
                         ClientTacticalStancePrediction.predict(gun, enabled, requestId);
-                        PacketDistributor.sendToServer(new AimStatePayload(identityId, true));
-                        PacketDistributor.sendToServer(new TacticalStanceTogglePayload(
+                        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new AimStatePayload(identityId, true));
+                        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new TacticalStanceTogglePayload(
                                 identityId, requestId, enabled));
                     }
                     // V is reserved for the optic/tactical context while RMB is held.

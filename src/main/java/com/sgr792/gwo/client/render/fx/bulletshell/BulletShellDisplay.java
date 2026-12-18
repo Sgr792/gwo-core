@@ -3,18 +3,18 @@ package com.sgr792.gwo.client.render.fx.bulletshell;
 import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.content.AmmoDefinition;
 import com.sgr792.gwo.client.render.gpu.GltfRenderMaterial;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Vector3f;
 
 public final class BulletShellDisplay {
     public final String bindBoneName;
-    public final ResourceLocation modelId;
-    public final ResourceLocation texture;
-    public final ResourceLocation normal;
-    public final ResourceLocation specular;
-    public final ResourceLocation roughness;
-    public final ResourceLocation metallic;
-    public final ResourceLocation emissive;
+    public final Identifier modelId;
+    public final Identifier texture;
+    public final Identifier normal;
+    public final Identifier specular;
+    public final Identifier roughness;
+    public final Identifier metallic;
+    public final Identifier emissive;
     public final float specularStrength;
     public final float roughnessValue;
     public final float metallicValue;
@@ -37,9 +37,9 @@ public final class BulletShellDisplay {
     public final float drop;
     private final GltfRenderMaterial material;
 
-    private BulletShellDisplay(String bindBoneName, ResourceLocation modelId, ResourceLocation texture,
-                               ResourceLocation normal, ResourceLocation specular,
-                               ResourceLocation roughness, ResourceLocation metallic, ResourceLocation emissive,
+    private BulletShellDisplay(String bindBoneName, Identifier modelId, Identifier texture,
+                               Identifier normal, Identifier specular,
+                               Identifier roughness, Identifier metallic, Identifier emissive,
                                float specularStrength, float roughnessValue,
                                float metallicValue, float emissiveStrength,
                                float scale,

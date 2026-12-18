@@ -51,25 +51,25 @@ public final class GwoMod {
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MOD_ID);
 
     public static final DeferredItem<Item> AMMO = ITEMS.registerSimpleItem(
-            "ammo", new Item.Properties());
+            "ammo", () -> new Item.Properties());
     public static final DeferredItem<Item> ATTACHMENT = ITEMS.registerSimpleItem(
-            "attachment", new Item.Properties().stacksTo(1));
+            "attachment", () -> new Item.Properties().stacksTo(1));
     public static final DeferredItem<Item> ARMOR_PLATE = ITEMS.registerSimpleItem(
-            "armor_plate", new Item.Properties().stacksTo(16));
+            "armor_plate", () -> new Item.Properties().stacksTo(16));
     public static final Map<String, DeferredItem<ContentGunItem>> GUN_CATEGORY_ITEMS = registerGunCategories();
     public static final DeferredItem<ContentGunItem> TRANSFORMING_GUN = registerGunItem("transforming_gun");
     public static final DeferredItem<ContentMeleeItem> MELEE_WEAPON = ITEMS.registerItem(
-            "melee_weapon", ContentMeleeItem::new, new Item.Properties().stacksTo(1).durability(1200));
+            "melee_weapon", ContentMeleeItem::new, () -> new Item.Properties().stacksTo(1).durability(1200));
     public static final DeferredItem<net.minecraft.world.item.BlockItem> TRAINING_TARGET = ITEMS.registerItem(
             "training_target", properties -> new net.minecraft.world.item.BlockItem(
                     com.sgr792.gwo.entity.target.TargetRegistration.BLOCK.get(), properties),
-            new Item.Properties().stacksTo(16));
+            () -> new Item.Properties().stacksTo(16));
     public static final DeferredItem<TargetCartItem> TARGET_CART = ITEMS.registerItem(
-            "target_cart", p -> new TargetCartItem(p, ModEntities.MOVING_TARGET), new Item.Properties().stacksTo(1));
+            "target_cart", p -> new TargetCartItem(p, ModEntities.MOVING_TARGET), () -> new Item.Properties().stacksTo(1));
     public static final DeferredItem<TargetCartItem> STRAW_TARGET_CART = ITEMS.registerItem(
-            "straw_target_cart", p -> new TargetCartItem(p, ModEntities.STRAW_TARGET_CART), new Item.Properties().stacksTo(1));
+            "straw_target_cart", p -> new TargetCartItem(p, ModEntities.STRAW_TARGET_CART), () -> new Item.Properties().stacksTo(1));
     public static final DeferredItem<TrainingDummyItem> TRAINING_DUMMY = ITEMS.registerItem(
-            "training_dummy", TrainingDummyItem::new, new Item.Properties().stacksTo(16));
+            "training_dummy", TrainingDummyItem::new, () -> new Item.Properties().stacksTo(16));
     private static final List<GunTabSpec> GUN_TABS = List.of(
             new GunTabSpec("assault_rifles", "assault_rifle"),
             new GunTabSpec("battle_rifles", "battle_rifle"),
@@ -159,7 +159,7 @@ public final class GwoMod {
         TABS.register(modBus);
         modBus.addListener(ModPayloads::register);
         modBus.addListener(ExternalContentPacks::addPackFinders);
-        if (FMLEnvironment.dist == Dist.CLIENT) {
+        if (FMLEnvironment.getDist() == Dist.CLIENT) {
             ClientEvents.ModBus.register(modBus);
         }
         NeoForge.EVENT_BUS.register(ContentEvents.class);
@@ -193,7 +193,7 @@ public final class GwoMod {
     }
 
     private static void initializeCreativeWeapon(ItemStack stack,
-                                                 net.minecraft.resources.ResourceLocation contentId,
+                                                 net.minecraft.resources.Identifier contentId,
                                                  GunDefinition definition) {
         GunData.initialize(stack, contentId, definition);
         if (definition.isMeleeWeapon()) return;
@@ -204,7 +204,7 @@ public final class GwoMod {
         GunData.setChamberState(stack, true, false);
     }
 
-    public static ItemStack weaponStack(net.minecraft.resources.ResourceLocation contentId) {
+    public static ItemStack weaponStack(net.minecraft.resources.Identifier contentId) {
         return com.sgr792.gwo.content.WeaponContentRegistry.melee(contentId) != null
                 ? MELEE_WEAPON.get().getDefaultInstance()
                 : firearmStack(com.sgr792.gwo.content.WeaponContentRegistry.get(contentId));
@@ -232,7 +232,7 @@ public final class GwoMod {
 
     private static DeferredItem<ContentGunItem> registerGunItem(String id) {
         return ITEMS.registerItem(id, ContentGunItem::new,
-                new Item.Properties().stacksTo(1).durability(1200));
+                () -> new Item.Properties().stacksTo(1).durability(1200));
     }
 
     private static ItemStack ammoTabIcon() {

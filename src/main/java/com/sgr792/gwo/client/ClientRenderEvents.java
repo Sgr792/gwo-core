@@ -12,7 +12,6 @@ import com.sgr792.gwo.client.render.warmup.GwoRenderWarmup;
 import com.sgr792.gwo.client.render.IrisExtendRT;
 import com.sgr792.gwo.client.render.delayed.DelayedRenderTaskHandler;
 import com.sgr792.gwo.client.render.fx.FPMuzzleFlashEnvLightingRenderer;
-import com.sgr792.gwo.client.render.fx.FabulousDepthTextureHandler;
 import com.sgr792.gwo.client.render.fx.FxBudget;
 import com.sgr792.gwo.client.render.fx.IrisGunPostRenderer;
 import com.sgr792.gwo.client.gui.GunRefitScreen;
@@ -24,18 +23,19 @@ import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.item.GunData;
 import com.sgr792.gwo.item.ContentWeaponItem;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.sgr792.gwo.compat.IrisCompat;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 import com.sgr792.gwo.GwoMod;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -93,10 +93,6 @@ public final class ClientRenderEvents {
         if (GunDrawHolsterHandler.INSTANCE.shouldRenderLockedStack()) {
             gun = GunDrawHolsterHandler.INSTANCE.renderLockedStack();
         }
-        if (gun.getItem() instanceof ContentWeaponItem) {
-            com.sgr792.gwo.client.render.scope.ScopeStencilRenderer.prepareMainTarget(
-                    minecraft.getMainRenderTarget());
-        }
         GunDefinition definition = gun.getItem() instanceof ContentWeaponItem
                 ? WeaponContentRegistry.get(GunData.contentId(gun))
                 : null;
@@ -122,23 +118,13 @@ public final class ClientRenderEvents {
         }
         GunCameraSystem.applyShake(GunCameraAnimationHandler.INSTANCE);
         FPMuzzleFlashEnvLightingRenderer.handleProgress(event);
-        if (IrisCompat.isShaderPackInUse()) {
-            RenderTarget target = minecraft.getMainRenderTarget();
-            IrisExtendRT.preFrameCheck(target.width, target.height);
-        }
-
-}
+        IrisExtendRT.beginFrame();
+    }
 
     @SubscribeEvent
     public static void finishFrame(RenderFrameEvent.Post event) {
+        deferredHand = null;
 
-        com.sgr792.gwo.client.render.fx.IrisLaserLayer.composite();
-        com.sgr792.gwo.client.render.fx.FlashlightModuleRenderer.compositeAfterShaders();
-        com.sgr792.gwo.client.render.scope.ThermalSightRenderer.compositeAfterShaders();
-        // Resolve the shared vanilla/Iris optical decorations after the first-person model.
-        // The world color remains untouched; the earlier stencil prepass has already kept
-        // weapon geometry out of the model-authored ocular.
-        GltfGunRenderer.renderScopePost();
         GwoRenderWarmup.tick();
         RuntimeBonePoseCache.nextFrame();
         com.sgr792.gwo.client.render.context.FirstPersonRenderContext.endFrame();
@@ -148,17 +134,19 @@ public final class ClientRenderEvents {
 
 }
 
-    @SubscribeEvent
-    public static void compositeLaserBeforeGui(net.neoforged.neoforge.client.event.RenderGuiEvent.Pre event) {
+    // Called after the world and post effects, before the GUI clears the depth target.
+    public static void compositeBeforeGui() {
+        IrisGunPostRenderer.composite();
         com.sgr792.gwo.client.render.fx.FlashlightModuleRenderer.compositeAfterShaders();
         com.sgr792.gwo.client.render.scope.ThermalSightRenderer.compositeAfterShaders();
         com.sgr792.gwo.client.render.fx.IrisLaserLayer.composite();
+        GltfGunRenderer.renderScopePost();
+        ProjectedReticleFrame.drawBeforeGui();
     }
 
     @SubscribeEvent
-    public static void runDelayedRenderTasks(RenderLevelStageEvent event) {
+    public static void runDelayedRenderTasks(RenderLevelStageEvent.AfterLevel event) {
 
-        FabulousDepthTextureHandler.update(event);
         com.sgr792.gwo.client.render.fx.FlashlightModuleRenderer.onRenderStage(event);
         DelayedRenderTaskHandler.onRenderLevel(event);
         com.sgr792.gwo.client.render.entity.SniperSmokeRibbon.render(event);
@@ -182,10 +170,10 @@ public final class ClientRenderEvents {
     }
 
     @SubscribeEvent
-    public static void hideCrosshairWhileAiming(RenderGuiLayerEvent.Pre event) {
-        if (!VanillaGuiLayers.CROSSHAIR.equals(event.getName())) return;
+    public static void hideCrosshairWhileAiming(RenderHudLayerEvent.Pre event) {
+        if (!VanillaHudLayers.CROSSHAIR.equals(event.getName())) return;
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player == null || minecraft.options.hideGui) return;
+        if (minecraft.player == null || minecraft.gui.hud.isHidden()) return;
         ItemStack gun = minecraft.player.getMainHandItem();
         if (gun.getItem() instanceof ContentWeaponItem && GunData.contentId(gun) != null) {
             event.setCanceled(true);
@@ -207,15 +195,16 @@ public final class ClientRenderEvents {
         if (com.sgr792.gwo.client.armor.ClientArmorPlateController.rendering()) {
             event.setCanceled(true);
             if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND) {
-                com.sgr792.gwo.client.armor.ArmorPlateFirstPersonRenderer.renderCameraSpace(
-                        event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
+                submitHand(event, (batch, light, partialTick) ->
+                        com.sgr792.gwo.client.armor.ArmorPlateFirstPersonRenderer.renderCameraSpace(
+                                batch, light, partialTick));
             }
             return;
         }
         if (event.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) {
             return;
         }
-        if (minecraft.screen instanceof GunRefitScreen) {
+        if (minecraft.gui.screen() instanceof GunRefitScreen) {
             event.setCanceled(true);
             return;
         }
@@ -226,7 +215,7 @@ public final class ClientRenderEvents {
         boolean renderedIsGwo = ClientEvents.GameBus.isGwoGun(stack);
         if (GunRenderHandoffPolicy.shouldSuppressCachedEmptyHand(actualIsGwo, stack.isEmpty())) {
             // Inventory.setItem has already committed the new GWO gun, while vanilla's
-            // ItemInHandRenderer still owns the previously empty hand for this render frame.
+            // FirstPersonHandsAndItemsRenderer still owns the previously empty hand for this render frame.
             // Rendering that cached hand exposes one vanilla-arm frame only on first pickup.
             GwoRenderWarmup.requestCurrentGun(actualMainHand);
             event.setCanceled(true);
@@ -234,7 +223,7 @@ public final class ClientRenderEvents {
         }
         if (GunRenderHandoffPolicy.shouldSuppressStaleOutgoingGwo(actualIsGwo, renderedIsGwo)) {
             // The deferred holster has committed the vanilla/empty-hand selection, but
-            // ItemInHandRenderer may still submit its cached outgoing GWO stack while it
+            // FirstPersonHandsAndItemsRenderer may still submit its cached outgoing GWO stack while it
             // lowers that item. Letting vanilla draw it produces the bottom-right flash.
             GlobalGunAnimationHandler.INSTANCE.resetWeaponSway();
             event.setCanceled(true);
@@ -254,7 +243,7 @@ public final class ClientRenderEvents {
         if (GunRenderHandoffPolicy.shouldUseActualGwoStack(
                 actualIsGwo, renderedIsGwo, sameGunIdentity,
                 GunDrawHolsterHandler.INSTANCE.shouldRenderLockedStack())) {
-            // At a completed GWO -> GWO handoff ItemInHandRenderer still submits its cached
+            // At a completed GWO -> GWO handoff FirstPersonHandsAndItemsRenderer still submits its cached
             // outgoing stack for several equip frames. Only use the committed target after
             // the outgoing authored holster has released render ownership. While that lock
             // is active the event stack is deliberately the old gun, matching the same
@@ -274,30 +263,44 @@ public final class ClientRenderEvents {
             return;
         }
         event.setCanceled(true);
-        GlobalGunAnimationHandler.INSTANCE.update(event.getPartialTick(),
-                Minecraft.getInstance().player, definition, GunData.identityId(stack));
-        if (IrisCompat.isShaderPackInUse() && !IrisCompat.isRenderingShadowPass()) {
-            net.minecraft.client.renderer.ShaderInstance shader =
-                    net.minecraft.client.renderer.GameRenderer.getRendertypeEntityCutoutShader();
-            if (shader != null) {
-                shader.apply();
-                IrisExtendRT.ensureMuzzleAttachment();
-                shader.clear();
+        ItemStack selected = stack;
+        submitHand(event, (batch, light, partialTick) -> {
+            GlobalGunAnimationHandler.INSTANCE.update(partialTick, minecraft.player, definition,
+                    GunData.identityId(selected));
+            GUN_RENDERER.renderFirstPersonCameraSpace(selected, new PoseStack(), batch, light,
+                    net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, partialTick);
+        });
+    }
+
+    @FunctionalInterface
+    private interface HandDraw {
+        void render(GwoGeometryBatch batch, int light, float partialTick);
+    }
+
+    private record Hand(HandDraw draw, int light, float partialTick) {
+        void submit(SubmitNodeCollector collector) {
+            var camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+            try (var batch = new GwoGeometryBatch(collector, camera.viewRotationMatrix.invert(new org.joml.Matrix4f()))) {
+                draw.render(batch, light, partialTick);
             }
-            IrisGunPostRenderer.markFirstPersonGunRendered();
-        }
-        PoseStack firstPersonPoseStack = new PoseStack();
-        RenderSystem.getModelViewStack().pushMatrix();
-        RenderSystem.getModelViewStack().set(firstPersonPoseStack.last().pose());
-        RenderSystem.applyModelViewMatrix();
-        try {
-            GUN_RENDERER.renderFirstPersonCameraSpace(stack, firstPersonPoseStack, event.getMultiBufferSource(),
-                    event.getPackedLight(), net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
-                    event.getPartialTick());
-        } finally {
-            RenderSystem.getModelViewStack().popMatrix();
-            RenderSystem.applyModelViewMatrix();
         }
     }
 
+    private static Hand deferredHand;
+
+    private static void submitHand(RenderHandEvent event, HandDraw draw) {
+        if (!IrisCompat.isShaderPackInUse()) {
+            new Hand(draw, event.getPackedLight(), event.getPartialTick()).submit(event.getSubmitNodeCollector());
+        } else if (deferredHand == null && !IrisCompat.isRenderingShadowPass()) {
+            // Iris extracts solid and translucent hands into world passes. Only queue
+            // one animation update and draw. Never retain Iris's submit collector.
+            deferredHand = new Hand(draw, event.getPackedLight(), event.getPartialTick());
+        }
+    }
+
+    public static void submitDeferredHand(SubmitNodeCollector collector) {
+        Hand hand = deferredHand;
+        deferredHand = null;
+        if (hand != null && Minecraft.getInstance().player != null) hand.submit(collector);
+    }
 }

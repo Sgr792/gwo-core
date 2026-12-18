@@ -4,13 +4,13 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** A content-pack ammunition variant. Several variants may share one cartridge family. */
 public record AmmoDefinition(
-        ResourceLocation id,
+        Identifier id,
         Component displayName,
-        ResourceLocation family,
+        Identifier family,
         int modelData,
         int maxStackSize,
         int roundsPerItem,
@@ -24,10 +24,10 @@ public record AmmoDefinition(
         String inspectionModule,
         VisualModels models) {
 
-    public static AmmoDefinition fromJson(ResourceLocation id, JsonObject json) {
+    public static AmmoDefinition fromJson(Identifier id, JsonObject json) {
         if (id == null) throw new IllegalArgumentException("ammo id is required");
         String displayName = string(json, "display_name", id.toString());
-        ResourceLocation family = resource(json, "family", id);
+        Identifier family = resource(json, "family", id);
         return new AmmoDefinition(
                 id,
                 Component.translatableWithFallback("item." + id.getNamespace() + "." + id.getPath(), displayName),
@@ -158,8 +158,8 @@ public record AmmoDefinition(
 
     static ModelSettings model(JsonObject parent, String key) {
         JsonObject json = object(parent, key);
-        ResourceLocation model = resource(json, "model", null);
-        ResourceLocation texture = resource(json, "texture", null);
+        Identifier model = resource(json, "model", null);
+        Identifier texture = resource(json, "texture", null);
         if (model == null && texture == null && json.entrySet().isEmpty()) return null;
         return new ModelSettings(
                 model,
@@ -186,9 +186,9 @@ public record AmmoDefinition(
         return json.has(key) && json.get(key).isJsonPrimitive() ? json.get(key).getAsString() : fallback;
     }
 
-    private static ResourceLocation resource(JsonObject json, String key, ResourceLocation fallback) {
-        ResourceLocation value = json.has(key) && json.get(key).isJsonPrimitive()
-                ? ResourceLocation.tryParse(json.get(key).getAsString()) : null;
+    private static Identifier resource(JsonObject json, String key, Identifier fallback) {
+        Identifier value = json.has(key) && json.get(key).isJsonPrimitive()
+                ? Identifier.tryParse(json.get(key).getAsString()) : null;
         return value == null ? fallback : value;
     }
 
@@ -276,22 +276,22 @@ public record AmmoDefinition(
 
     /** One static GLB and its GWO PBR material. Missing entries are allowed during content migration. */
     public record ModelSettings(
-            ResourceLocation model,
-            ResourceLocation texture,
-            ResourceLocation normal,
-            ResourceLocation specular,
-            ResourceLocation roughness,
-            ResourceLocation metallic,
-            ResourceLocation emissive,
+            Identifier model,
+            Identifier texture,
+            Identifier normal,
+            Identifier specular,
+            Identifier roughness,
+            Identifier metallic,
+            Identifier emissive,
             float specularStrength,
             float roughnessValue,
             float metallicValue,
             float emissiveStrength,
             float scale,
             ModelTransform transform) {
-        public ModelSettings(ResourceLocation model, ResourceLocation texture, ResourceLocation normal,
-                             ResourceLocation specular, ResourceLocation roughness, ResourceLocation metallic,
-                             ResourceLocation emissive, float specularStrength, float roughnessValue,
+        public ModelSettings(Identifier model, Identifier texture, Identifier normal,
+                             Identifier specular, Identifier roughness, Identifier metallic,
+                             Identifier emissive, float specularStrength, float roughnessValue,
                              float metallicValue, float emissiveStrength, float scale) {
             this(model, texture, normal, specular, roughness, metallic, emissive, specularStrength,
                     roughnessValue, metallicValue, emissiveStrength, scale, ModelTransform.IDENTITY);

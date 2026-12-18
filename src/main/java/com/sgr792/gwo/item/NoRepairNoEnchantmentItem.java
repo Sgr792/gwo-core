@@ -5,15 +5,13 @@ import net.minecraft.world.item.ItemStack;
 
 public class NoRepairNoEnchantmentItem extends Item {
     public NoRepairNoEnchantmentItem(Properties properties) {
-        super(properties);
+        super(properties.setNoCombineRepair());
     }
 
-    @Override
     public boolean isEnchantable(ItemStack stack) {
         return false;
     }
 
-    @Override
     public boolean isValidRepairItem(ItemStack stack, ItemStack repairCandidate) {
         return false;
     }

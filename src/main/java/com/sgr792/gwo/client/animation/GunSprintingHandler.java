@@ -13,7 +13,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class GunSprintingHandler {
     public static final GunSprintingHandler INSTANCE = new GunSprintingHandler();
@@ -46,7 +45,7 @@ public final class GunSprintingHandler {
         boolean grounded = player == null || player.onGround();
         RuntimeGunClient.INSTANCE.animations().setSprintGrounded(grounded);
         lastGroundMotion = groundMotion;
-        groundMotion = Mth.clamp(groundMotion + (grounded ? 0.35F : -0.35F), 0.0F, 1.0F);
+        groundMotion = Math.clamp(groundMotion + (grounded ? 0.35F : -0.35F), 0.0F, 1.0F);
         if (player == null || !holdingGun) {
             RuntimeGunClient.INSTANCE.continuousActions().update("sprint", "",
                     GunAnimationHandler.SPRINT_OUT, "exit", 0.0F, false);
@@ -69,7 +68,7 @@ public final class GunSprintingHandler {
         }
         flightMotion.tick(grounded, (float) (player.getY() - player.yOld),
                 Math.max(sprintingProgress, shouldSprint ? 1.0F : 0.0F),
-                !player.getAbilities().flying && !player.isInWaterOrBubble());
+                !player.getAbilities().flying && !player.isInWater() && !player.getInBlockState().is(net.minecraft.world.level.block.Blocks.BUBBLE_COLUMN));
         GunDefinition definition = WeaponContentRegistry.get(GunData.contentId(stack));
         SuperSprintInputState.Mode nextMode = superSprintInput.update(
                 shouldSprint,
@@ -81,7 +80,7 @@ public final class GunSprintingHandler {
         sprinting = shouldSprint;
         float weightFactor = (float) Math.exp(-GunWeaponStatus.INSTANCE.weight() * 0.25F);
         float agility = GunWeaponStatus.INSTANCE.agility() * 0.16F;
-        float baseExitSpeed = Mth.clamp(0.05F + (weightFactor + agility) * 0.1F, 0.05F, 0.25F);
+        float baseExitSpeed = Math.clamp(0.05F + (weightFactor + agility) * 0.1F, 0.05F, 0.25F);
         if (fastAimBlendTicks > 0) {
             fastAimBlendTicks--;
             exitSpeed = Math.max(baseExitSpeed, 0.42F);
@@ -98,9 +97,9 @@ public final class GunSprintingHandler {
             RuntimeGunClient.INSTANCE.animations().clear(GunAnimationHandler.SPRINT);
         }
         if (sprintingProgress > 0 && usesProceduralSprint(definition)) {
-            float step = (float) Math.PI * Math.max(0, player.walkDist - player.walkDistO);
-            if (proceduralStride == null) proceduralStride = new ProceduralSprintStride(grounded, step, player.bob);
-            else proceduralStride.tick(grounded, step, player.bob);
+            float step = (float) Math.PI * Math.max(0, player.avatarState().getInterpolatedWalkDistance(1) - player.avatarState().getInterpolatedWalkDistance(0));
+            if (proceduralStride == null) proceduralStride = new ProceduralSprintStride(grounded, step, player.avatarState().getInterpolatedBob(1));
+            else proceduralStride.tick(grounded, step, player.avatarState().getInterpolatedBob(1));
         } else {
             proceduralStride = null;
         }
@@ -253,12 +252,12 @@ public final class GunSprintingHandler {
             return;
         }
         if (!networkSuperSprintIdentity.isBlank()) {
-            PacketDistributor.sendToServer(
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
                     new ModPayloads.SuperSprintPayload(networkSuperSprintIdentity, false));
             networkSuperSprintIdentity = "";
         }
         if (active) {
-            PacketDistributor.sendToServer(new ModPayloads.SuperSprintPayload(currentIdentity, true));
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ModPayloads.SuperSprintPayload(currentIdentity, true));
             networkSuperSprintIdentity = currentIdentity;
         }
     }

@@ -30,7 +30,7 @@ public final class SprintFireInput {
     public void capturePress(int buttons) {
         if (buttons == 0 || !ClientFireReadiness.sprintBlocksFire(GunSprintingHandler.INSTANCE.progress(1))) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen != null || !mc.isWindowActive()) return;
+        if (mc.player == null || mc.gui.screen() != null || !mc.isWindowActive()) return;
         ItemStack gun = mc.player.getMainHandItem();
         if (gun.getItem() instanceof ContentWeaponItem) press(GunData.identityId(gun), buttons);
     }

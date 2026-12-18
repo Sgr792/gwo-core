@@ -7,11 +7,10 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.ParticleRenderType;
-import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -26,16 +25,16 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 public final class ProjectileSmokeTrail {
     private static final Map<BulletEntity, Track> TRACKS = new WeakHashMap<>();
     private static final Budget BUDGET = new Budget();
-    private static final ResourceLocation[] SPRITES = new ResourceLocation[8];
+    private static final Identifier[] SPRITES = new Identifier[8];
     static {
-        for (int i = 0; i < SPRITES.length; i++) SPRITES[i] = ResourceLocation.withDefaultNamespace("generic_" + (7 - i));
+        for (int i = 0; i < SPRITES.length; i++) SPRITES[i] = Identifier.withDefaultNamespace("generic_" + (7 - i));
     }
 
     private ProjectileSmokeTrail() {}
 
     @SubscribeEvent
     public static void beforeTick(EntityTickEvent.Pre event) {
-        if (!(event.getEntity() instanceof BulletEntity bullet) || !bullet.level().isClientSide) return;
+        if (!(event.getEntity() instanceof BulletEntity bullet) || !bullet.level().isClientSide()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != bullet.level() || bullet.isRemoved() || bullet.isEmbedded()) {
             TRACKS.remove(bullet);
@@ -58,7 +57,7 @@ public final class ProjectileSmokeTrail {
         }
         track.previous = end;
         var points = track.path.advance(end);
-        Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
+        Vec3 camera = mc.gameRenderer.mainCamera().position();
         int quality = mc.options.particles().get().ordinal();
         if (!(mc.getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES) instanceof TextureAtlas atlas)) return;
         for (int i = 0; i < points.size(); i++) {
@@ -106,10 +105,10 @@ public final class ProjectileSmokeTrail {
         return 0.48F * remaining * remaining;
     }
 
-    private static final class Puff extends TextureSheetParticle {
+    private static final class Puff extends SingleQuadParticle {
         private final TextureAtlas atlas;
         Puff(ClientLevel level, Vec3 position, TextureAtlas atlas) {
-            super(level, position.x, position.y, position.z);
+            super(level, position.x, position.y, position.z, atlas.getSprite(SPRITES[0]));
             this.atlas = atlas;
             lifetime = 10;
             hasPhysics = false;
@@ -117,7 +116,6 @@ public final class ProjectileSmokeTrail {
             yd = 0.004;
             setColor(0.74F, 0.75F, 0.76F);
             alpha = opacity(0);
-            setSprite(atlas.getSprite(SPRITES[0]));
         }
         @Override public void tick() {
             super.tick();
@@ -125,6 +123,6 @@ public final class ProjectileSmokeTrail {
             quadSize = 0.12F + 0.006F * age;
             setSprite(atlas.getSprite(SPRITES[Math.min(7, age * 8 / lifetime)]));
         }
-        @Override public ParticleRenderType getRenderType() { return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT; }
+        @Override protected Layer getLayer() { return Layer.TRANSLUCENT; }
     }
 }

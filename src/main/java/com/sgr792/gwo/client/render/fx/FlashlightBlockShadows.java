@@ -23,12 +23,12 @@ final class FlashlightBlockShadows {
         var mc = Minecraft.getInstance();
         MapData[] result = new MapData[count];
         if (mc.level == null || mc.player == null) return result;
-        var camera = mc.gameRenderer.getMainCamera();
+        var camera = mc.gameRenderer.mainCamera();
         long tick = mc.level.getGameTime();
         for (int i=0;i<count;i++) {
             var light=lights.get(i);
             Vector3f offset=new Vector3f(light.position()).rotate(camera.rotation());
-            Vec3 origin=camera.getPosition().add(offset.x,offset.y,offset.z);
+            Vec3 origin=camera.position().add(offset.x,offset.y,offset.z);
             Vector3f forward=new Vector3f(light.direction()).rotate(camera.rotation()).normalize();
             var cached=CACHE.get(light.key());
             // Stable lights reuse the tick's grid; moving/turning emitters refresh before drawing.

@@ -5,7 +5,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import com.sgr792.gwo.content.AmmoContentRegistry;
 import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.item.GunData;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
@@ -22,12 +22,12 @@ public final class PerRoundReloadTransaction {
         int ammo = GunData.ammo(gun);
         int capacity = GunData.capacity(gun);
         if (ammo >= capacity) return Plan.rejected("the weapon is already full");
-        ResourceLocation target = GunAmmoResolver.reloadAmmo(gun, definition);
+        Identifier target = GunAmmoResolver.reloadAmmo(gun, definition);
         if (target == null || AmmoContentRegistry.get(target) == null
                 || !GunAmmoResolver.accepts(gun, definition, target)) {
             return Plan.rejected("the selected ammunition is not compatible");
         }
-        ResourceLocation loaded = GunData.loadedAmmoType(gun);
+        Identifier loaded = GunData.loadedAmmoType(gun);
         if (ammo > 0 && loaded != null && !loaded.equals(target)) {
             return Plan.rejected("empty the weapon before changing ammunition type");
         }
@@ -87,13 +87,13 @@ public final class PerRoundReloadTransaction {
         GunData.setCycleReadyAtMs(gun, System.currentTimeMillis() + Math.max(1L, delayMs));
     }
 
-    private static boolean consumeOne(ServerPlayer player, ResourceLocation ammoId) {
+    private static boolean consumeOne(ServerPlayer player, Identifier ammoId) {
         var definition = AmmoContentRegistry.get(ammoId);
         if (definition == null) return false;
         if (definition.roundsPerItem() > 1) {
             return AmmoRefitTransaction.exchangeInventory(player.getInventory(), ammoId, 1, null, 0);
         }
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (!GunPlayerModePolicy.isMatchingAmmo(stack, ammoId)) continue;
             stack.shrink(1);
             player.getInventory().setChanged();
@@ -103,7 +103,7 @@ public final class PerRoundReloadTransaction {
         return false;
     }
 
-    public record Plan(boolean accepted, String message, ResourceLocation ammoId,
+    public record Plan(boolean accepted, String message, Identifier ammoId,
                        int ammoBefore, int capacity, int insertions) {
         private static Plan rejected(String message) {
             return new Plan(false, message == null ? "" : message, null, 0, 0, 0);

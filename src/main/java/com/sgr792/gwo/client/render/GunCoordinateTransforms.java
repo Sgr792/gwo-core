@@ -13,7 +13,7 @@ public final class GunCoordinateTransforms {
     public static void apply(PoseStack poseStack, GunDefinition.CoordinateSystem coordinateSystem,
                              AxisDirection forwardAxis, boolean cameraSpaceFirstPerson) {
         if (cameraSpaceFirstPerson && coordinateSystem == GunDefinition.CoordinateSystem.BLENDER_GUN) {
-            poseStack.mulPose(new Quaternionf().rotationXYZ(0.0F, (float) Math.toRadians(90.0F), 0.0F));
+            poseStack.rotate(new Quaternionf().rotationXYZ(0.0F, (float) Math.toRadians(90.0F), 0.0F));
             return;
         }
         if (coordinateSystem != GunDefinition.CoordinateSystem.BLENDER) return;
@@ -28,9 +28,9 @@ public final class GunCoordinateTransforms {
         };
         // PoseStack post-multiplies transforms. Apply the Z-up conversion first so the
         // authored Z-axis yaw is evaluated first when the final matrix transforms a point.
-        poseStack.mulPose(new Quaternionf().rotationXYZ((float) Math.toRadians(-90.0F), 0.0F, 0.0F));
+        poseStack.rotate(new Quaternionf().rotationXYZ((float) Math.toRadians(-90.0F), 0.0F, 0.0F));
         if (zRotation != 0.0F) {
-            poseStack.mulPose(new Quaternionf().rotationXYZ(
+            poseStack.rotate(new Quaternionf().rotationXYZ(
                     0.0F, 0.0F, (float) Math.toRadians(zRotation)));
         }
     }

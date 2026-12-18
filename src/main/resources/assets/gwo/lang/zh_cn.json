@@ -49,7 +49,7 @@
   "itemGroup.gwo.rear_grips": "后握把",
   "itemGroup.gwo.attachment_magazines": "弹匣配件",
   "itemGroup.gwo.cosmetics": "武器挂饰",
-  "key.categories.gwo": "Guns Workshop Origins",
+  "key.category.gwo.controls": "Guns Workshop Origins",
   "key.gwo.reload": "更换弹匣",
   "key.gwo.cycle_mode": "切换射击模式",
   "key.gwo.melee": "武器近战",

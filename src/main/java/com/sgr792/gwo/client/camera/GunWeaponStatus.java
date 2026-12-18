@@ -16,7 +16,7 @@ import com.sgr792.gwo.modular.HybridSightState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -29,9 +29,9 @@ import java.util.Objects;
 
 public final class GunWeaponStatus {
     public static final GunWeaponStatus INSTANCE = new GunWeaponStatus();
-    private static final ResourceLocation ADS_SPEED_ID = ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "ads_speed_modifier");
+    private static final Identifier ADS_SPEED_ID = Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "ads_speed_modifier");
 
-    private ResourceLocation contentId;
+    private Identifier contentId;
     private ItemStack itemStack = ItemStack.EMPTY;
     private GunDefinition definition;
     private String cameraNode;
@@ -99,7 +99,7 @@ public final class GunWeaponStatus {
     private GunWeaponStatus() {
     }
 
-    public void updateCamera(ResourceLocation contentId, String cameraNode, Vector3f localOffset,
+    public void updateCamera(Identifier contentId, String cameraNode, Vector3f localOffset,
                              float aimingProgress, float cameraPositionMax) {
         this.contentId = contentId;
         this.cameraNode = cameraNode;
@@ -303,7 +303,7 @@ public final class GunWeaponStatus {
 
 
     private static float property(CompoundTag tag, String key, float fallback) {
-        return tag.contains(key) ? tag.getFloat(key) : fallback;
+        return tag.getFloatOr(key, fallback);
     }
 
     private void startAimingTransition(GunDefinition definition, boolean aiming) {
@@ -359,7 +359,7 @@ public final class GunWeaponStatus {
     private double calcAdsSpeedModifier() {
         float score = agility * 2.2F / Math.max(0.1F, weight) * 0.486F;
         score = (float) -Math.exp(-Math.pow(score, 0.66F)) * 0.7F;
-        return Mth.clamp(score, -0.4F, 0.0F);
+        return Math.clamp(score, -0.4F, 0.0F);
     }
 
     public void updateMuzzle(Vector3f localPosition) {
@@ -637,7 +637,7 @@ public final class GunWeaponStatus {
                 ? new Vector3f(visualFirstPersonMuzzleLocalDirection) : null;
     }
 
-    public ResourceLocation contentId() {
+    public Identifier contentId() {
         return contentId;
     }
 

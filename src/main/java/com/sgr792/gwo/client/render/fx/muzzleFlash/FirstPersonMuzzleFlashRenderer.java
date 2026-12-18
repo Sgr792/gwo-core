@@ -1,11 +1,8 @@
 package com.sgr792.gwo.client.render.fx.muzzleFlash;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import com.sgr792.gwo.client.render.GwoEffectBatch;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import com.sgr792.gwo.client.render.delayed.Stage;
-import com.sgr792.gwo.client.render.delayed.Task;
 import com.sgr792.gwo.client.render.fx.FxBudget;
 import com.sgr792.gwo.client.render.fx.muzzleSmoke.MuzzleSmokeState;
 import com.sgr792.gwo.client.render.fx.muzzleSmoke.MuzzleSmokeRenderer;
@@ -13,20 +10,16 @@ import com.sgr792.gwo.compat.IrisCompat;
 import com.sgr792.gwo.content.GunDefinition;
 import java.util.ArrayList;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.util.LightCoordsUtil;
 import org.joml.Matrix4f;
 
 public final class FirstPersonMuzzleFlashRenderer {
     private static final int MAX_TASKS = 12;
     private static final long MAX_LIFE_MS = 220L;
-    private static final MultiBufferSource.BufferSource FIRST_PERSON_BUFFER =
-            MultiBufferSource.immediate(new ByteBufferBuilder(4096));
     private static final ArrayList<FlashTask> TASKS = new ArrayList<>(MAX_TASKS);
     private static final MuzzleSmokeState SMOKE = new MuzzleSmokeState();
     private static final PoseStack TASK_POSE = new PoseStack();
     private static DeferredRender deferredRender;
-    private static boolean deferredScheduled;
 
     private FirstPersonMuzzleFlashRenderer() {
     }
@@ -47,30 +40,30 @@ public final class FirstPersonMuzzleFlashRenderer {
                 muzzlePose == null ? null : new Matrix4f(muzzlePose), settings));
     }
 
-    public static void render(Matrix4f currentMuzzlePose, MultiBufferSource buffers, float scale,
+    public static void render(Matrix4f currentMuzzlePose, GwoGeometryBatch buffers, float scale,
                               float flameScale, float smokeScale, float flameAlpha, float smokeAlpha) {
         GunDefinition.MuzzleEffectSettings settings = new GunDefinition.MuzzleEffectSettings(
                 true, true, true, 4, 3, 0.075F, 0.028F, 0.018F,
                 scale, flameScale, smokeScale, flameAlpha, smokeAlpha);
         render(currentMuzzlePose, buffers, settings, flameAlpha, smokeAlpha,
-                LightTexture.FULL_BRIGHT);
+                LightCoordsUtil.FULL_BRIGHT);
     }
 
-    public static void render(Matrix4f currentMuzzlePose, MultiBufferSource buffers,
+    public static void render(Matrix4f currentMuzzlePose, GwoGeometryBatch buffers,
                               GunDefinition.MuzzleEffectSettings settings,
                               float flameAlpha, float smokeAlpha) {
         render(currentMuzzlePose, buffers, settings, flameAlpha, smokeAlpha,
-                LightTexture.FULL_BRIGHT);
+                LightCoordsUtil.FULL_BRIGHT);
     }
 
-    public static void render(Matrix4f currentMuzzlePose, MultiBufferSource buffers,
+    public static void render(Matrix4f currentMuzzlePose, GwoGeometryBatch buffers,
                               GunDefinition.MuzzleEffectSettings settings,
                               float flameAlpha, float smokeAlpha, int packedLight) {
         if (IrisCompat.isShaderPackInUse() && !IrisCompat.isRenderingShadowPass()) {
             queueDeferred(currentMuzzlePose, settings, flameAlpha, smokeAlpha, packedLight);
             return;
         }
-        renderImmediate(currentMuzzlePose, settings, flameAlpha, smokeAlpha, packedLight);
+        renderImmediate(buffers, currentMuzzlePose, settings, flameAlpha, smokeAlpha, packedLight);
     }
 
     private static void queueDeferred(Matrix4f currentMuzzlePose,
@@ -78,37 +71,21 @@ public final class FirstPersonMuzzleFlashRenderer {
                                       float flameAlpha, float smokeAlpha, int packedLight) {
         if (!hasWork(System.currentTimeMillis())) return;
         deferredRender = new DeferredRender(currentMuzzlePose == null ? null : new Matrix4f(currentMuzzlePose),
-                new Matrix4f(RenderSystem.getModelViewMatrix()),
-                new Matrix4f(RenderSystem.getProjectionMatrix()),
+                com.sgr792.gwo.client.render.HandProjection.matrix(),
                 settings, flameAlpha, smokeAlpha, packedLight);
-        if (deferredScheduled) return;
-        deferredScheduled = true;
-        Stage.LOW.addTask(new Task(event -> renderDeferred()));
     }
 
-    private static void renderDeferred() {
+    public static void renderDeferred() {
         DeferredRender render = deferredRender;
         deferredRender = null;
-        deferredScheduled = false;
         if (render == null || !hasWork(System.currentTimeMillis())) return;
-        RenderSystem.backupProjectionMatrix();
-        RenderSystem.setProjectionMatrix(render.projection(), VertexSorting.DISTANCE_TO_ORIGIN);
-        RenderSystem.getModelViewStack().pushMatrix();
-        RenderSystem.getModelViewStack().set(render.modelView());
-        RenderSystem.applyModelViewMatrix();
-        try {
-            RenderSystem.enableDepthTest();
-            renderImmediate(render.currentMuzzlePose(), render.settings(),
-                    render.flameAlpha(), render.smokeAlpha(), render.packedLight());
-        } finally {
-            RenderSystem.getModelViewStack().popMatrix();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.restoreProjectionMatrix();
-            Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
-        }
+        var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        GwoEffectBatch.render("GWO deferred flash", render.projection(), target.getColorTextureView(),
+                com.sgr792.gwo.client.render.HandProjection.depth(), b -> renderImmediate(b, render.currentMuzzlePose(),
+                        render.settings(), render.flameAlpha(), render.smokeAlpha(), render.packedLight()));
     }
 
-    private static void renderImmediate(Matrix4f currentMuzzlePose,
+    private static void renderImmediate(GwoGeometryBatch bufferSource, Matrix4f currentMuzzlePose,
                                         GunDefinition.MuzzleEffectSettings currentSettings,
                                         float flameAlpha, float smokeAlpha, int packedLight) {
         long now = System.currentTimeMillis();
@@ -116,7 +93,6 @@ public final class FirstPersonMuzzleFlashRenderer {
             if (!TASKS.get(i).alive(now)) TASKS.remove(i);
         }
         if (TASKS.isEmpty() && !SMOKE.alive(now)) return;
-        MultiBufferSource.BufferSource bufferSource = FIRST_PERSON_BUFFER;
 
         for (int i = 0; i < TASKS.size(); i++) {
             FlashTask task = TASKS.get(i);
@@ -188,7 +164,7 @@ public final class FirstPersonMuzzleFlashRenderer {
         }
     }
 
-    private record DeferredRender(Matrix4f currentMuzzlePose, Matrix4f modelView, Matrix4f projection,
+    private record DeferredRender(Matrix4f currentMuzzlePose, Matrix4f projection,
                                   GunDefinition.MuzzleEffectSettings settings,
                                   float flameAlpha, float smokeAlpha, int packedLight) {
     }

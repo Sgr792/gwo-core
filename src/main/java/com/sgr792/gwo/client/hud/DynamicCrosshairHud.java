@@ -1,9 +1,5 @@
 package com.sgr792.gwo.client.hud;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import org.joml.Matrix4f;
 import com.sgr792.gwo.GwoMod;
 import com.sgr792.gwo.client.camera.GunWeaponStatus;
 import com.sgr792.gwo.client.runtime.RuntimeGunClient;
@@ -13,19 +9,19 @@ import com.sgr792.gwo.item.FireMode;
 import com.sgr792.gwo.item.GunData;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
 
 /** Draws the hip-fire crosshair from the gun's authoritative spread settings. */
 public final class DynamicCrosshairHud {
-    private static final ResourceLocation LINE = sprite("spread_line");
-    private static final ResourceLocation TIC = sprite("spread_tick");
-    private static final ResourceLocation DOT = sprite("center_dot");
-    private static final ResourceLocation SEMI_CIRCLE = sprite("spread_arc");
+    private static final Identifier LINE = sprite("spread_line");
+    private static final Identifier TIC = sprite("spread_tick");
+    private static final Identifier DOT = sprite("center_dot");
+    private static final Identifier SEMI_CIRCLE = sprite("spread_arc");
     private static final int DOT_RENDER_SIZE = 3;
 
     private static float displayedGap = 3.0F;
@@ -35,7 +31,7 @@ public final class DynamicCrosshairHud {
     private DynamicCrosshairHud() {
     }
 
-    public static void render(GuiGraphics graphics, Minecraft minecraft, ItemStack gun,
+    public static void render(GuiGraphicsExtractor graphics, Minecraft minecraft, ItemStack gun,
                               GunDefinition definition, float partialTick) {
 
         if (graphics == null || minecraft == null || minecraft.player == null
@@ -52,11 +48,7 @@ public final class DynamicCrosshairHud {
         if (definition.isMeleeWeapon()) {
             // Melee has no spread or optic. Do not inherit a previous gun's ADS/bloom.
             clear();
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            drawCrosshair(graphics, minecraft, null, 0);
-            RenderSystem.disableBlend();
+            drawCrosshair(graphics, 1.0F, null, 0);
             return;
         }
         float ads = GunWeaponStatus.INSTANCE.aimingProgress(partialTick);
@@ -70,7 +62,7 @@ public final class DynamicCrosshairHud {
 
         long now = System.nanoTime();
         float dt = lastFrameNanos == 0L ? 1.0F / 60.0F
-                : Mth.clamp((now - lastFrameNanos) / 1_000_000_000.0F, 0.0F, 0.1F);
+                : Math.clamp((now - lastFrameNanos) / 1_000_000_000.0F, 0.0F, 0.1F);
         lastFrameNanos = now;
         shotBloom *= (float) Math.exp(-9.5F * dt);
 
@@ -78,16 +70,11 @@ public final class DynamicCrosshairHud {
         float spread = resolveSpread(minecraft.player, gun, definition, ads);
         float baseGap = type == CrosshairType.SINGLE_SMALL ? 2.0F
                 : type == CrosshairType.SPREAD ? 4.5F : 2.75F;
-        float targetGap = Mth.clamp(baseGap + spread * 0.48F + shotBloom, baseGap, 15.0F);
+        float targetGap = Math.clamp(baseGap + spread * 0.48F + shotBloom, baseGap, 15.0F);
         float response = targetGap > displayedGap ? 24.0F : 12.0F;
         displayedGap += (targetGap - displayedGap) * (1.0F - (float) Math.exp(-response * dt));
 
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
-        drawCrosshair(graphics, minecraft, type, displayedGap);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.disableBlend();
+        drawCrosshair(graphics, alpha, type, displayedGap);
 
     }
 
@@ -104,7 +91,7 @@ public final class DynamicCrosshairHud {
 
     static float crosshairAlpha(float opticAimProgress) {
         return 1.0F - smoothstep(0.03F, 0.42F,
-                Mth.clamp(opticAimProgress, 0.0F, 1.0F));
+                Math.clamp(opticAimProgress, 0.0F, 1.0F));
     }
 
     static CrosshairType selectType(GunDefinition definition, FireMode mode) {
@@ -147,54 +134,49 @@ public final class DynamicCrosshairHud {
         return Math.max(0.0F, GunData.floatProperty(gun, key, fallback));
     }
 
-    private static void drawCrosshair(GuiGraphics graphics, Minecraft minecraft, CrosshairType type, float gap) {
-        // Fetch current sprite UVs after every resource reload. All four sprites share the GUI atlas.
-        var sprites = minecraft.getGuiSprites();
-        var dot = sprites.getSprite(DOT);
-        var batch = CrosshairQuadBatch.begin(dot.atlasLocation());
-        Matrix4f pose = graphics.pose().last().pose();
+    private static void drawCrosshair(GuiGraphicsExtractor graphics, float alpha, CrosshairType type, float gap) {
+        var batch = new CrosshairQuadBatch(graphics, alpha);
         int x = graphics.guiWidth() / 2;
         int y = graphics.guiHeight() / 2;
         int offset = Math.round(gap);
         if (type != null) {
             switch (type) {
                 case AUTO, BURST -> {
-                    arms(batch, pose, sprites.getSprite(LINE), x, y, offset, 1, 6, false);
+                    arms(batch, LINE, x, y, offset, 1, 6, false);
                     if (type == CrosshairType.BURST) {
-                        arms(batch, pose, sprites.getSprite(TIC), x, y, Math.round(gap + 2), 1, 3, false);
+                        arms(batch, TIC, x, y, Math.round(gap + 2), 1, 3, false);
                     }
                 }
-                case SINGLE -> arms(batch, pose, sprites.getSprite(TIC), x, y, offset, 1, 5, false);
-                case SINGLE_SMALL -> arms(batch, pose, sprites.getSprite(TIC), x, y, offset, 1, 4, true);
+                case SINGLE -> arms(batch, TIC, x, y, offset, 1, 5, false);
+                case SINGLE_SMALL -> arms(batch, TIC, x, y, offset, 1, 4, true);
                 case SPREAD -> {
-                    int width = Mth.clamp(Math.round(7.0F + gap * 0.22F), 7, 10);
+                    int width = Math.clamp(Math.round(7.0F + gap * 0.22F), 7, 10);
                     int height = Math.max(2, width / 3);
-                    arms(batch, pose, sprites.getSprite(SEMI_CIRCLE), x, y,
+                    arms(batch, SEMI_CIRCLE, x, y,
                             -Math.round(gap + 1) - height, width, height, false);
                 }
             }
         }
-        CrosshairQuadBatch.rotated(batch, pose, x, y, 0, -(DOT_RENDER_SIZE / 2), -(DOT_RENDER_SIZE / 2),
-                DOT_RENDER_SIZE, DOT_RENDER_SIZE, dot.getU0(), dot.getV0(), dot.getU1(), dot.getV1());
-        CrosshairQuadBatch.end(batch);
+        batch.rotated(DOT, x, y, 0, -(DOT_RENDER_SIZE / 2), -(DOT_RENDER_SIZE / 2),
+                DOT_RENDER_SIZE, DOT_RENDER_SIZE);
     }
 
-    private static void arms(VertexConsumer batch, Matrix4f pose, TextureAtlasSprite sprite, int x, int y,
+    private static void arms(CrosshairQuadBatch batch, Identifier sprite, int x, int y,
                              int offset, int width, int height, boolean omitTop) {
         for (int turn = 0; turn < 4; turn++) {
             if (omitTop && turn == 2) continue;
-            CrosshairQuadBatch.rotated(batch, pose, x + 0.5F, y + 0.5F, turn, -width * 0.5F, offset,
-                    width, height, sprite.getU0(), sprite.getV0(), sprite.getU1(), sprite.getV1());
+            batch.rotated(sprite, x + 0.5F, y + 0.5F, turn, -width * 0.5F, offset,
+                    width, height);
         }
     }
 
     private static float smoothstep(float edge0, float edge1, float value) {
-        float t = Mth.clamp((value - edge0) / (edge1 - edge0), 0.0F, 1.0F);
+        float t = Math.clamp((value - edge0) / (edge1 - edge0), 0.0F, 1.0F);
         return t * t * (3.0F - 2.0F * t);
     }
 
-    private static ResourceLocation sprite(String name) {
-        return ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "gui/crosshair/" + name);
+    private static Identifier sprite(String name) {
+        return Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "gui/crosshair/" + name);
     }
 
     enum CrosshairType {

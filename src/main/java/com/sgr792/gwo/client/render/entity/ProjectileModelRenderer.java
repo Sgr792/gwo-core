@@ -1,5 +1,7 @@
 package com.sgr792.gwo.client.render.entity;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.sgr792.gwo.client.render.gpu.GltfCpuTriangleRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -13,10 +15,10 @@ import com.sgr792.gwo.content.AmmoDefinition;
 import com.sgr792.gwo.entity.projectile.BulletEntity;
 import java.util.HashMap;
 import java.util.Map;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
@@ -28,7 +30,7 @@ import org.joml.Quaternionf;
 public final class ProjectileModelRenderer {
     static final float FIRST_PERSON_MIN_DISTANCE = 1.5F;
     static final float MAX_RENDER_DISTANCE = 32.0F;
-    private static final Map<ResourceLocation, Visual> CACHE = new HashMap<>();
+    private static final Map<Identifier, Visual> CACHE = new HashMap<>();
 
     private ProjectileModelRenderer() {
     }
@@ -38,7 +40,11 @@ public final class ProjectileModelRenderer {
     }
 
     public static boolean hasRenderableModel(BulletEntity entity) {
-        return entity != null && resolve(entity.getAmmoId()) != null;
+        return entity != null && hasRenderableModel(entity.getAmmoId());
+    }
+
+    static boolean hasRenderableModel(Identifier ammoId) {
+        return resolve(ammoId) != null;
     }
 
     public static boolean shouldRender(boolean firstPerson, float cameraDistance) {
@@ -48,9 +54,14 @@ public final class ProjectileModelRenderer {
     }
 
     public static boolean render(BulletEntity entity, boolean firstPerson, float cameraDistance,
-                                 PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
+                                 PoseStack poseStack, GwoGeometryBatch buffers, int packedLight) {
+        return render(entity.getAmmoId(), firstPerson, cameraDistance, poseStack, buffers, packedLight);
+    }
+
+    static boolean render(Identifier ammoId, boolean firstPerson, float cameraDistance,
+                          PoseStack poseStack, GwoGeometryBatch buffers, int packedLight) {
         if (!shouldRender(firstPerson, cameraDistance)) return false;
-        Visual visual = resolve(entity.getAmmoId());
+        Visual visual = resolve(ammoId);
         if (visual == null) return false;
 
         poseStack.pushPose();
@@ -58,7 +69,7 @@ public final class ProjectileModelRenderer {
         float scale = visual.settings().scale();
         poseStack.scale(scale, scale, scale);
         AmmoDefinition.ModelTransform transform = visual.settings().transform();
-        poseStack.mulPose(visual.rotation());
+        poseStack.rotate(visual.rotation());
         poseStack.translate(-transform.originX(), -transform.originY(), -transform.originZ());
         GltfRenderMaterial material = visual.material().forShaderPack(IrisCompat.isShaderPackInUse());
         boolean rendered;
@@ -95,7 +106,7 @@ public final class ProjectileModelRenderer {
         } finally { poseStack.popPose(); }
     }
 
-    private static Visual resolve(ResourceLocation ammoId) {
+    private static Visual resolve(Identifier ammoId) {
         if (ammoId == null) return null;
         if (CACHE.containsKey(ammoId)) return CACHE.get(ammoId);
         AmmoDefinition ammunition = AmmoContentRegistry.get(ammoId);
@@ -125,8 +136,8 @@ public final class ProjectileModelRenderer {
     }
 
     private static void renderFallback(GltfModelCache.BakedGltfModel model, GltfRenderMaterial material,
-                                       PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
-        VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutoutNoCull(material.diffuse()));
+                                       PoseStack poseStack, GwoGeometryBatch buffers, int packedLight) {
+        VertexConsumer consumer = buffers.getBuffer(RenderTypes.entityCutout(material.diffuse()));
         PoseStack.Pose pose = poseStack.last();
         for (GltfModelCache.Triangle triangle : model.triangles()) {
             GltfCpuTriangleRenderer.emit(consumer, pose, triangle.a(), packedLight, OverlayTexture.NO_OVERLAY);

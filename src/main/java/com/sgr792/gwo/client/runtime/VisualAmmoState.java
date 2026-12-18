@@ -2,7 +2,7 @@ package com.sgr792.gwo.client.runtime;
 
 import com.sgr792.gwo.item.GunData;
 import com.sgr792.gwo.item.WeaponHand;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -10,15 +10,15 @@ import net.minecraft.world.item.ItemStack;
  * An active reload mask wins after the authored insert/commit point; otherwise local shot
  * prediction wins over the latest authoritative stack state.
  */
-public record VisualAmmoState(int ammo, int capacity, ResourceLocation loadedAmmoId,
-                              ResourceLocation selectedAmmoId) {
+public record VisualAmmoState(int ammo, int capacity, Identifier loadedAmmoId,
+                              Identifier selectedAmmoId) {
     public static VisualAmmoState resolve(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return empty();
         String identityId = GunData.identityId(stack);
         int capacity = GunData.capacity(stack);
         int authoritativeAmmo = GunData.ammo(stack);
-        ResourceLocation loadedAmmoId = GunData.loadedAmmoType(stack);
-        ResourceLocation selectedAmmoId = GunData.selectedAmmoType(stack);
+        Identifier loadedAmmoId = GunData.loadedAmmoType(stack);
+        Identifier selectedAmmoId = GunData.selectedAmmoType(stack);
 
         RuntimeTaskVariables variables = RuntimeGunClient.INSTANCE.tasks().variables();
         boolean matchingReload = identityId.equals(
@@ -37,16 +37,16 @@ public record VisualAmmoState(int ammo, int capacity, ResourceLocation loadedAmm
     }
 
     static VisualAmmoState compose(int authoritativeAmmo, int capacity,
-                                   ResourceLocation loadedAmmoId,
-                                   ResourceLocation selectedAmmoId,
+                                   Identifier loadedAmmoId,
+                                   Identifier selectedAmmoId,
                                    Integer reloadMask, boolean reloadLoadsSelected,
                                    Integer predictedAmmo) {
         int safeCapacity = Math.max(1, capacity);
         int visualAmmo = Math.clamp(reloadMask != null
                 ? reloadMask
                 : predictedAmmo == null ? authoritativeAmmo : predictedAmmo, 0, safeCapacity);
-        ResourceLocation visualSelected = selectedAmmoId == null ? loadedAmmoId : selectedAmmoId;
-        ResourceLocation visualLoaded = reloadLoadsSelected && reloadMask != null && reloadMask > 0
+        Identifier visualSelected = selectedAmmoId == null ? loadedAmmoId : selectedAmmoId;
+        Identifier visualLoaded = reloadLoadsSelected && reloadMask != null && reloadMask > 0
                 ? visualSelected : loadedAmmoId;
         if (visualLoaded == null && visualAmmo > 0) visualLoaded = visualSelected;
         return new VisualAmmoState(visualAmmo, safeCapacity, visualLoaded, visualSelected);

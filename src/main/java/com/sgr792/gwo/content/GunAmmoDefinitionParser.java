@@ -6,7 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Parses ammunition compatibility, projectile ballistics, and weapon inaccuracy. */
 final class GunAmmoDefinitionParser {
@@ -19,11 +19,11 @@ final class GunAmmoDefinitionParser {
 
     private static GunDefinition.AmmoSettings ammoSettings(JsonObject json) {
         JsonObject object = object(json, "ammo");
-        ResourceLocation defaultAmmo = resource(object, "default");
-        List<ResourceLocation> accepted = resourceList(object, "accepted");
-        List<ResourceLocation> acceptedFamilies = resourceList(object, "accepted_families");
+        Identifier defaultAmmo = resource(object, "default");
+        List<Identifier> accepted = resourceList(object, "accepted");
+        List<Identifier> acceptedFamilies = resourceList(object, "accepted_families");
         if (defaultAmmo != null && !accepted.contains(defaultAmmo)) {
-            List<ResourceLocation> expanded = new ArrayList<>(accepted);
+            List<Identifier> expanded = new ArrayList<>(accepted);
             expanded.addFirst(defaultAmmo);
             accepted = List.copyOf(expanded);
         }

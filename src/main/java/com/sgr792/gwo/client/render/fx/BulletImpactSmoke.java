@@ -8,11 +8,8 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 
 /** A short dust puff using vanilla animated smoke and the existing authoritative impact packet. */
-@OnlyIn(Dist.CLIENT)
 public final class BulletImpactSmoke {
     private static final Budget BUDGET = new Budget();
 
@@ -37,7 +34,7 @@ public final class BulletImpactSmoke {
         if (count == 0) return;
 
         RandomSource random = RandomSource.create(payload.seed());
-        Vec3 normal = Vec3.atLowerCornerOf(payload.direction().getNormal());
+        Vec3 normal = payload.direction().getUnitVec3();
         for (int i = 0; i < count; i++) {
             Vec3 spread = new Vec3(random.nextDouble() - 0.5, random.nextDouble() - 0.5,
                     random.nextDouble() - 0.5);
@@ -53,7 +50,7 @@ public final class BulletImpactSmoke {
             particle.setLifetime(10 + random.nextInt(5));
             particle.scale(1.7F + random.nextFloat() * 0.2F);
             float shade = 0.54F + random.nextFloat() * 0.08F;
-            particle.setColor(shade, shade * 0.98F, shade * 0.94F);
+            if (particle instanceof net.minecraft.client.particle.SingleQuadParticle quad) quad.setColor(shade, shade * 0.98F, shade * 0.94F);
         }
     }
 

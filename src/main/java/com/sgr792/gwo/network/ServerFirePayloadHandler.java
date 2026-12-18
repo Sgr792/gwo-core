@@ -8,7 +8,7 @@ import com.sgr792.gwo.content.WeaponContentRegistry;
 import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.modular.ContentGunModule;
 import com.sgr792.gwo.sound.GwoSounds;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -112,12 +112,12 @@ final class ServerFirePayloadHandler {
                 player, gun, chargeTicks, aiming, aimingProgress,
                 0.0F, 0.0F, aimDirection, canonicalFireEventId);
         if (accepted) {
-            ResourceLocation sound = definition == null ? null : ContentGunModule.fireSound(
+            Identifier sound = definition == null ? null : ContentGunModule.fireSound(
                     gun, definition, ammoBeforeShot == 1, aiming);
             float pitch = 1.0F;
             broadcastRemoteFireSound(player, definition == null ? sound
                     : definition.soundEvents().remote(sound), 3.5F, pitch);
-            ResourceLocation fireTail = definition == null ? null
+            Identifier fireTail = definition == null ? null
                     : ContentGunModule.fireInterruptSound(gun, definition);
             PacketDistributor.sendToPlayersTrackingEntity(player, new RemoteFireTailPayload(
                     player.getId(), fireTail == null ? "" : fireTail.toString(),
@@ -172,7 +172,7 @@ final class ServerFirePayloadHandler {
         });
     }
 
-    static void broadcastRemoteFireSound(ServerPlayer player, ResourceLocation sound, float volume, float pitch) {
+    static void broadcastRemoteFireSound(ServerPlayer player, Identifier sound, float volume, float pitch) {
         GwoSounds.playThrottled(volume, pitch, player.getX(), player.getY(), player.getZ(),
                 player, sound, "remote_fire:" + player.getId(), 20L);
     }
@@ -215,7 +215,7 @@ final class ServerFirePayloadHandler {
             if (!verified(player)) return;
             ItemStack gun = mainHandGun(player, payload.identityId());
             var definition = gun.isEmpty() ? null : WeaponContentRegistry.get(GunData.contentId(gun));
-            ResourceLocation sound = ResourceLocation.tryParse(payload.soundName());
+            Identifier sound = Identifier.tryParse(payload.soundName());
             if (definition == null || sound == null || !allowedAnimationSound(definition, sound)) return;
             sound = definition.soundEvents().remote(sound);
             GwoSounds.playThrottled(1.0F, 1.0F, player.getX(), player.getY(), player.getZ(),
@@ -243,7 +243,7 @@ final class ServerFirePayloadHandler {
     }
 
     static boolean allowedAnimationSound(com.sgr792.gwo.content.GunDefinition definition,
-                                                 ResourceLocation sound) {
+                                                 Identifier sound) {
         if (definition == null || sound == null) return false;
         return definition.animationCommands().values().stream()
                 .flatMap(java.util.Collection::stream)
@@ -268,7 +268,7 @@ final class ServerFirePayloadHandler {
         Vec3 serverDirection = Vec3.directionFromRotation(player.getXRot(), player.getYRot()).normalize();
         if (!finite(requested) || requested.lengthSqr() < 1.0E-6D) return serverDirection;
         Vec3 normalized = requested.normalize();
-        double dot = net.minecraft.util.Mth.clamp(serverDirection.dot(normalized), -1.0D, 1.0D);
+        double dot = Math.clamp(serverDirection.dot(normalized), -1.0D, 1.0D);
         double angleDegrees = Math.toDegrees(Math.acos(dot));
         return angleDegrees <= MAX_AIM_DIRECTION_DEGREES ? normalized : serverDirection;
     }

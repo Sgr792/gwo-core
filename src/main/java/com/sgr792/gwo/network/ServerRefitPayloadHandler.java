@@ -16,7 +16,7 @@ import com.sgr792.gwo.modular.RefitInventoryTransaction;
 import com.sgr792.gwo.modular.AmmoRefitTransaction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -42,7 +42,7 @@ final class ServerRefitPayloadHandler {
                 return;
             }
             ItemStack gun = mainHandGun(player, payload.identityId());
-            ResourceLocation ammoId = ResourceLocation.tryParse(payload.ammoId());
+            Identifier ammoId = Identifier.tryParse(payload.ammoId());
             var definition = gun.isEmpty() ? null : WeaponContentRegistry.get(GunData.contentId(gun));
             if (!(gun.getItem() instanceof ContentGunItem contentGun) || definition == null || ammoId == null
                     || WeaponContentRegistry.firearm(GunData.contentId(gun)) == null) {
@@ -90,7 +90,7 @@ final class ServerRefitPayloadHandler {
                         "missing gun definition or empty module tree", false));
                 return;
             }
-            ResourceLocation contentId = GunData.contentId(gun);
+            Identifier contentId = GunData.contentId(gun);
             ListTag currentModules = GunData.modulesTag(gun);
             var currentUnits = ModuleTree.read(currentModules);
             ListTag normalizedModules = ModuleTreeEditor.normalizeSubmittedTree(GunData.rootNodeId(gun),
@@ -103,7 +103,7 @@ final class ServerRefitPayloadHandler {
                         result.message(), false));
                 return;
             }
-            ResourceLocation loadedAmmoId = GunData.loadedAmmoType(gun);
+            Identifier loadedAmmoId = GunData.loadedAmmoType(gun);
             if (GunData.ammo(gun) > 0 && loadedAmmoId != null
                     && !GunAmmoResolver.policy(definition, normalizedUnits).accepts(loadedAmmoId)) {
                 PacketDistributor.sendToPlayer(player, new CommitModuleTreeResponsePayload(

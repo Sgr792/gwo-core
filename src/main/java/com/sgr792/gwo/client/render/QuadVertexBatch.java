@@ -30,7 +30,7 @@ public final class QuadVertexBatch {
                     .asType(MethodType.methodType(Object.class, VertexConsumer.class, VertexFormat.class));
             var push = lookup.findVirtual(writer, "push", MethodType.methodType(void.class, MemoryStack.class, long.class, int.class, VertexFormat.class))
                     .asType(MethodType.methodType(void.class, Object.class, MemoryStack.class, long.class, int.class, VertexFormat.class));
-            return DefaultVertexFormat.NEW_ENTITY.getVertexSize() == 36 ? new Api(find, push) : null;
+            return DefaultVertexFormat.ENTITY.getVertexSize() == 36 ? new Api(find, push) : null;
         } catch (ReflectiveOperationException | LinkageError unavailable) {
             return null;
         }
@@ -39,7 +39,7 @@ public final class QuadVertexBatch {
     public static Object writer(VertexConsumer consumer) {
         if (API == null || com.sgr792.gwo.compat.IrisCompat.isShaderPackInUse()) return null;
         try {
-            return (Object) API.tryOf.invokeExact(consumer, DefaultVertexFormat.NEW_ENTITY);
+            return (Object) API.tryOf.invokeExact(consumer, DefaultVertexFormat.ENTITY);
         } catch (Throwable failure) {
             throw new IllegalStateException("Unable to query bulk vertex consumer", failure);
         }
@@ -55,7 +55,7 @@ public final class QuadVertexBatch {
             for (int first = 0; first < quads.size(); first += CHUNK_QUADS) {
                 int count = Math.min(CHUNK_QUADS, quads.size() - first);
                 writeVertices(pose, first, count, memory, overlay, light);
-                API.push.invokeExact(writer, stack, memory, count * 4, DefaultVertexFormat.NEW_ENTITY);
+                API.push.invokeExact(writer, stack, memory, count * 4, DefaultVertexFormat.ENTITY);
             }
         } catch (Throwable failure) {
             throw new IllegalStateException("Unable to submit quad vertex batch", failure);

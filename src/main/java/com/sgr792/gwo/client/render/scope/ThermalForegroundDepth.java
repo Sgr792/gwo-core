@@ -1,27 +1,25 @@
 package com.sgr792.gwo.client.render.scope;
 
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.renderer.ShaderInstance;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.sgr792.gwo.client.render.HandProjection;
+import java.nio.ByteBuffer;
 
-/** Depth on the same hand framebuffer immediately before and after opaque geometry. */
+/** Keep only the lens rectangle of the hand depth both before and after opaque geometry. */
 final class ThermalForegroundDepth {
-    private final int[] viewport = new int[4];
-    private final int[] textures = new int[2];
-    private int framebuffer, x, y, width, height, allocatedWidth, allocatedHeight;
-    private boolean ready;
+    private final TextureTarget[] targets = new TextureTarget[2];
+    private int x, y, width, height, viewportWidth, viewportHeight;
+    private boolean started, ready;
 
-    void resetFrame() {
-        framebuffer = 0;
-        ready = false;
-    }
+    void resetFrame() { started = ready = false; }
 
     void begin(ScopeStencilRenderer.Target target) {
         resetFrame();
         if (target == null) return;
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        int w = viewport[2], h = viewport[3];
+        var depth = HandProjection.depth();
+        int w = viewportWidth = depth.getWidth(0);
+        int h = viewportHeight = depth.getHeight(0);
         if (w <= 0 || h <= 0) return;
         x = y = 0;
         width = w;
@@ -43,57 +41,40 @@ final class ThermalForegroundDepth {
             width = Math.min(w, (int) Math.ceil((Math.min(1, right) + 1) * 0.5 * w) + 1) - x;
             height = Math.min(h, (int) Math.ceil((Math.min(1, top) + 1) * 0.5 * h) + 1) - y;
         }
-        framebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        if (framebuffer != 0) copy(false);
+        if (width <= 0 || height <= 0) return;
+        copy(0);
+        started = true;
     }
 
     void finish() {
-        // Iris may bind a different draw FBO for the hand material. Read the same
-        // shared depth attachment through the original framebuffer for both snapshots.
-        if (framebuffer == 0 || ready) return;
-        copy(true);
+        if (!started || ready) return;
+        copy(1);
         ready = true;
     }
 
-    boolean ready() { return ready; }
-
-    private void copy(boolean after) {
-        int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int binding = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-        try {
-            if (width > allocatedWidth || height > allocatedHeight) {
-                allocatedWidth = (Math.max(width, allocatedWidth) + 31) & ~31;
-                allocatedHeight = (Math.max(height, allocatedHeight) + 31) & ~31;
-                for (int i = 0; i < textures.length; i++) {
-                    if (textures[i] == 0) textures[i] = GL11.glGenTextures();
-                    GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[i]);
-                    GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-                    GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-                    GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_DEPTH_COMPONENT32F, allocatedWidth,
-                            allocatedHeight, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, 0L);
-                }
-            }
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, framebuffer);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[after ? 1 : 0]);
-            GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, viewport[0] + x, viewport[1] + y, width, height);
-        } finally {
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, binding);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
+    private void copy(int slot) {
+        var target = targets[slot];
+        if (target == null || target.width < width || target.height < height) {
+            if (target != null) target.destroyBuffers();
+            targets[slot] = target = new TextureTarget("GWO foreground " + slot, width, height, null, GpuFormat.D32_FLOAT);
         }
+        RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(
+                HandProjection.depth().texture(), target.getDepthTexture(), 0, 0, 0, x, y, width, height);
     }
 
-    void bind(ShaderInstance shader, boolean late, int fallbackDepth) {
-        RenderSystem.setShaderTexture(4, late ? textures[0] : fallbackDepth);
-        RenderSystem.setShaderTexture(5, late ? textures[1] : fallbackDepth);
-        shader.safeGetUniform("HandDepthRegion").set(late ? (float) viewport[2] : 0F, (float) viewport[3], (float) x, (float) y);
+    void region(ByteBuffer b) {
+        if (ready) b.putFloat(0, viewportWidth).putFloat(4, viewportHeight).putFloat(8, x).putFloat(12, y);
+    }
+
+    com.mojang.renderpearl.api.textures.GpuTextureView depth(int i, TextureTarget fallback) {
+        return (ready ? targets[i] : fallback).getDepthTextureView();
     }
 
     void close() {
-        for (int i = 0; i < textures.length; i++) {
-            if (textures[i] != 0) GL11.glDeleteTextures(textures[i]);
-            textures[i] = 0;
-        }
-        allocatedWidth = allocatedHeight = 0;
         resetFrame();
+        for (int i = 0; i < targets.length; i++) {
+            if (targets[i] != null) targets[i].destroyBuffers();
+            targets[i] = null;
+        }
     }
 }

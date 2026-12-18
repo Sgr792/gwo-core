@@ -5,7 +5,7 @@ import com.sgr792.gwo.item.WeaponHand;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
@@ -33,7 +33,7 @@ public final class GunCooldowns {
     }
 
     public static long remainingMs(ServerPlayer player, ItemStack stack) {
-        ResourceLocation contentId = GunData.contentId(stack);
+        Identifier contentId = GunData.contentId(stack);
         if (contentId == null) return 0;
         long now = System.currentTimeMillis();
         return remainingMs(player.getUUID(), contentId, now, true);
@@ -41,7 +41,7 @@ public final class GunCooldowns {
 
     public static long remainingMs(ServerPlayer player, ItemStack stack, WeaponHand hand) {
         if (hand == WeaponHand.SINGLE) return remainingMs(player, stack);
-        ResourceLocation id = GunData.contentId(stack);
+        Identifier id = GunData.contentId(stack);
         if (id == null) return 0L;
         long now = System.currentTimeMillis();
         return Math.max(remainingMs(player.getUUID(), id, now, false),
@@ -55,12 +55,12 @@ public final class GunCooldowns {
     }
 
     public static boolean isActionLocked(ServerPlayer player, ItemStack stack) {
-        ResourceLocation contentId = GunData.contentId(stack);
+        Identifier contentId = GunData.contentId(stack);
         return contentId != null
                 && remainingMs(player.getUUID(), contentId, System.currentTimeMillis(), false) > 0;
     }
 
-    static long remainingMs(UUID playerId, ResourceLocation contentId, long now, boolean includeFire) {
+    static long remainingMs(UUID playerId, Identifier contentId, long now, boolean includeFire) {
         Key key = new Key(playerId, contentId);
         long until = COOLDOWNS.getOrDefault(key, 0L);
         if (includeFire) until = Math.max(until, FIRE_DEADLINES.getOrDefault(key, 0L));
@@ -69,7 +69,7 @@ public final class GunCooldowns {
 
     /** A semi-auto or charged shot has an interval, not an action lock. */
     public static void addShotCooldownMs(ServerPlayer player, ItemStack stack, long ms) {
-        ResourceLocation contentId = GunData.contentId(stack);
+        Identifier contentId = GunData.contentId(stack);
         if (contentId == null || ms <= 0) return;
         Key key = new Key(player.getUUID(), contentId);
         long now = System.currentTimeMillis();
@@ -89,7 +89,7 @@ public final class GunCooldowns {
     }
 
     public static void addCooldownMs(ServerPlayer player, ItemStack stack, long ms) {
-        ResourceLocation contentId = GunData.contentId(stack);
+        Identifier contentId = GunData.contentId(stack);
         if (contentId == null || ms <= 0) return;
         Key key = new Key(player.getUUID(), contentId);
         FIRE_DEADLINES.remove(key);
@@ -98,7 +98,7 @@ public final class GunCooldowns {
 
     /** Keeps accepted automatic shots on one fixed cadence without allowing catch-up bursts. */
     public static void addFireCooldownMs(ServerPlayer player, ItemStack stack, long ms) {
-        ResourceLocation contentId = GunData.contentId(stack);
+        Identifier contentId = GunData.contentId(stack);
         if (contentId == null || ms <= 0) return;
         Key key = new Key(player.getUUID(), contentId);
         long now = System.currentTimeMillis();
@@ -107,6 +107,6 @@ public final class GunCooldowns {
         FIRE_DEADLINES.put(key, nextDeadline);
     }
 
-    private record Key(UUID playerId, ResourceLocation contentId) {}
-    private record HandKey(UUID playerId, ResourceLocation contentId, WeaponHand hand) {}
+    private record Key(UUID playerId, Identifier contentId) {}
+    private record HandKey(UUID playerId, Identifier contentId, WeaponHand hand) {}
 }

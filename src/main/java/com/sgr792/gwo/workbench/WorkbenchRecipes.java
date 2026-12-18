@@ -3,7 +3,7 @@ package com.sgr792.gwo.workbench;
 import com.google.gson.JsonObject;
 import com.sgr792.gwo.content.ExternalContentPacks;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 
@@ -24,8 +24,8 @@ public final class WorkbenchRecipes {
     }
 
     public static List<WorkbenchRecipe> parse(Map<String, JsonObject> files) {
-        Map<ResourceLocation, WorkbenchRecipe> out = new TreeMap<>();
-        Set<ResourceLocation> duplicates = new HashSet<>();
+        Map<Identifier, WorkbenchRecipe> out = new TreeMap<>();
+        Set<Identifier> duplicates = new HashSet<>();
         for (var entry : files.entrySet())
             try {
                 String path = entry.getKey();

@@ -17,7 +17,7 @@ import com.sgr792.gwo.modular.GunCyclePolicy;
 import com.sgr792.gwo.modular.GunAmmoResolver;
 import com.sgr792.gwo.runtime.ActionCatalog;
 import com.sgr792.gwo.runtime.RuntimeActionPhase;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import java.util.HashMap;
@@ -171,7 +171,7 @@ final class ServerActionPayloadHandler {
                 sendActionResult(player, payload.actionId(), payload.identityId(), payload.requestId(), false, gun);
                 return;
             }
-            ResourceLocation beforeAmmoId = GunData.loadedAmmoType(gun);
+            Identifier beforeAmmoId = GunData.loadedAmmoType(gun);
             contentGun.getModule().reload(gun, player, payload.actionRemainingMs());
             sendActionResult(player, payload.actionId(), payload.identityId(), payload.requestId(),
                     GunData.ammo(gun) != before

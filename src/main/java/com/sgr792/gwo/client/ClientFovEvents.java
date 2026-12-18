@@ -45,7 +45,7 @@ public final class ClientFovEvents {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void gunModelFov(ViewportEvent.ComputeFov event) {
-        if (event.usedConfiguredFov()) {
+        if (!(event.getCamera() instanceof com.sgr792.gwo.client.camera.CameraProjection camera && camera.gwo$isHudProjection())) {
             // Keep vanilla movement FOV at hip; all ADS modes use a stable base.
             GunWeaponStatus status = GunWeaponStatus.INSTANCE;
             if (status.isHoldingGun()) {
@@ -69,14 +69,14 @@ public final class ClientFovEvents {
                     targetFov *= net.minecraft.util.Mth.lerp(
                             cantedWeight, 1.0F, canted.fovMultiplier());
                 }
-                event.setFOV(targetFov);
+                event.setFOV((float) targetFov);
             } else {
                 com.sgr792.gwo.client.camera.CameraAnimationProjection.INSTANCE.referenceFov(event.getFOV());
                 HYBRID_SCOPE_FOV.clear();
             }
             return;
         }
-        // This branch is the first-person hand projection (usedConfiguredFov=false), not the
+        // This branch is the first-person hand projection (calculateHudFov), not the
         // world projection. Keep model_fov stable through the entire ADS transition; scope
         // magnification is applied only to the configured world FOV branch above.
         Minecraft minecraft = Minecraft.getInstance();

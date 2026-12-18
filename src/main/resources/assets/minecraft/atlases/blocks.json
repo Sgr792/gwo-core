@@ -8,6 +8,16 @@
     {
       "type": "minecraft:single",
       "resource": "gwo:block/gunsmith_workbench/gunsmith_workbench"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "gwo:item/training_dummy_plate",
+      "sprite": "gwo:block/training_dummy_plate"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "gwo:item/training_dummy_plate_e",
+      "sprite": "gwo:block/training_dummy_plate_e"
     }
   ]
 }

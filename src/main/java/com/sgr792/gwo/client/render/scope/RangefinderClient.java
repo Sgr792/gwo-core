@@ -1,7 +1,7 @@
 package com.sgr792.gwo.client.render.scope;
 
 import com.sgr792.gwo.client.runtime.ClientModuleTreeCache;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
@@ -85,24 +85,24 @@ public final class RangefinderClient {
         var selected = unit == null ? null : definition.moduleTree().modules().get(unit.moduleId());
         if (selected == null || selected.states().getOrDefault("rangefinder_screen_node", "").isBlank()) return false;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null || mc.screen != null) return true;
+        if (mc.player == null || mc.level == null || mc.gui.screen() != null) return true;
         refresh(selected, gun, 1.0F, true);
         var result = LOCK.toggle(aiming, Double.isFinite(distance) ? READOUT.displayed(Util.getMillis()) : Double.NaN, maximum(selected));
         switch (result) {
             case LOCKED -> {
-                mc.player.displayClientMessage(Component.translatable("message.gwo.rangefinder_locked",
-                        RangefinderReading.text(LOCK.distance(), maximum(selected))), true);
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.4F, 0.25F));
+                mc.player.sendOverlayMessage(Component.translatable("message.gwo.rangefinder_locked",
+                        RangefinderReading.text(LOCK.distance(), maximum(selected))));
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.4F, 0.25F));
             }
             case UNLOCKED -> {
                 READOUT.clear(); sampledTick = Long.MIN_VALUE;
                 refresh(selected, gun, 1.0F, true);
-                mc.player.displayClientMessage(Component.translatable("message.gwo.rangefinder_live"), true);
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 0.9F, 0.2F));
+                mc.player.sendOverlayMessage(Component.translatable("message.gwo.rangefinder_live"));
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.9F, 0.2F));
             }
             case NO_TARGET -> {
-                mc.player.displayClientMessage(Component.translatable("message.gwo.rangefinder_no_target"), true);
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 0.5F, 0.15F));
+                mc.player.sendOverlayMessage(Component.translatable("message.gwo.rangefinder_no_target"));
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.5F, 0.15F));
             }
             default -> {}
         }
@@ -134,7 +134,7 @@ public final class RangefinderClient {
             READOUT.clear();
         }
         if (LOCK.locked()) return;
-        if (mc.screen != null) {
+        if (mc.gui.screen() != null) {
             distance = Double.NaN;
             READOUT.clear();
             sampledTick = Long.MIN_VALUE;

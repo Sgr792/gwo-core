@@ -4,7 +4,8 @@ import com.sgr792.gwo.GwoMod;
 import com.sgr792.gwo.sound.GwoSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -12,7 +13,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -36,8 +37,9 @@ public class MovingTargetCart extends AbstractMinecart {
 
     boolean placeOnRail(BlockPos rail, Direction facing) {
         Vec3 centre = Vec3.atBottomCenterOf(rail);
-        Vec3 position = getPos(centre.x, centre.y, centre.z);
-        Vec3 ahead = getPosOffs(centre.x, centre.y, centre.z, .125);
+        var track = new net.minecraft.world.entity.vehicle.minecart.OldMinecartBehavior(this);
+        Vec3 position = track.getPos(centre.x, centre.y, centre.z);
+        Vec3 ahead = track.getPosOffs(centre.x, centre.y, centre.z, .125);
         if (position == null || ahead == null) return false;
 
         setPos(position);
@@ -68,7 +70,7 @@ public class MovingTargetCart extends AbstractMinecart {
     @Override
     public void tick() {
         super.tick();
-        if (!level().isClientSide && down() && level().getGameTime() - entityData.get(HIT_TIME) >= TrainingTargetModel.CYCLE_SECONDS * 20)
+        if (!level().isClientSide() && down() && level().getGameTime() - entityData.get(HIT_TIME) >= TrainingTargetModel.CYCLE_SECONDS * 20)
             entityData.set(HIT_TIME, -1L);
     }
 
@@ -79,8 +81,8 @@ public class MovingTargetCart extends AbstractMinecart {
     }
 
     @Override
-    protected AABB makeBoundingBox() {
-        AABB box = super.makeBoundingBox();
+    protected AABB makeBoundingBox(Vec3 position) {
+        AABB box = super.makeBoundingBox(position);
         return down() ? new AABB(box.minX, box.minY, box.minZ, box.maxX, box.minY + CHASSIS_TOP, box.maxZ) : box;
     }
 
@@ -91,7 +93,7 @@ public class MovingTargetCart extends AbstractMinecart {
             return;
         }
         // Keep enough room to stand up while the hitbox follows the folded plate.
-        setBoundingBox(super.makeBoundingBox());
+        setBoundingBox(super.makeBoundingBox(position()));
         try {
             super.move(type, movement);
         } finally {
@@ -147,13 +149,13 @@ public class MovingTargetCart extends AbstractMinecart {
     }
 
     public boolean bulletHit(Vec3 hit, Vec3 start) {
-        if (level().isClientSide || down()) return false;
+        if (level().isClientSide() || down()) return false;
         long now = level().getGameTime();
         if (lastSound == Long.MIN_VALUE || now - lastSound >= 2) {
             level().playSound(null, getX(), getY(), getZ(), GwoSounds.TRAINING_TARGET_HIT.get(), SoundSource.BLOCKS, 1, 1);
             lastSound = now;
         }
-        Vec3 front = Vec3.atLowerCornerOf(boardDirection().getOpposite().getNormal());
+        Vec3 front = Vec3.atLowerCornerOf(boardDirection().getOpposite().getUnitVec3i());
         var origin = boardOrigin();
         double depth = hit.subtract(origin).dot(front);
         if (!plate(origin).inflate(1e-6).contains(hit) || Math.abs(Math.abs(depth) - .125) > 1e-6
@@ -164,28 +166,27 @@ public class MovingTargetCart extends AbstractMinecart {
         return true;
     }
 
-    @Override public AABB getBoundingBoxForCulling() {
+    public AABB getBoundingBoxForCulling() {
         Direction fold = down() && entityData.get(HIT_FROM_BACK) ? boardDirection().getOpposite() : boardDirection();
-        return super.getBoundingBoxForCulling().minmax(TrainingTargetModel.renderBounds(position().add(0, BOARD_OFFSET, 0), fold.toYRot()));
+        return getBoundingBox().minmax(TrainingTargetModel.renderBounds(position().add(0, BOARD_OFFSET, 0), fold.toYRot()));
     }
-    @Override public Type getMinecartType() { return Type.RIDEABLE; }
-    @Override public boolean canBeRidden() { return false; }
+    @Override public boolean isRideable() { return false; }
     @Override protected boolean canAddPassenger(Entity passenger) { return false; }
     @Override protected Item getDropItem() { return GwoMod.TARGET_CART.get(); }
     @Override public ItemStack getPickResult() { return new ItemStack(getDropItem()); }
 
-    @Override protected void addAdditionalSaveData(CompoundTag tag) {
+    @Override protected void addAdditionalSaveData(ValueOutput tag) {
         super.addAdditionalSaveData(tag);
         tag.putString("TargetFacing", boardDirection().getName());
         tag.putLong("TargetHit", entityData.get(HIT_TIME));
         if (down()) tag.putBoolean("TargetHitFromBack", entityData.get(HIT_FROM_BACK));
     }
 
-    @Override protected void readAdditionalSaveData(CompoundTag tag) {
+    @Override protected void readAdditionalSaveData(ValueInput tag) {
         super.readAdditionalSaveData(tag);
-        entityData.set(BOARD, horizontal(tag.getString("TargetFacing"), Direction.SOUTH));
-        entityData.set(HIT_FROM_BACK, tag.getBoolean("TargetHitFromBack"));
-        entityData.set(HIT_TIME, tag.contains("TargetHit") ? tag.getLong("TargetHit") : -1L);
+        entityData.set(BOARD, horizontal(tag.getStringOr("TargetFacing", "south"), Direction.SOUTH));
+        entityData.set(HIT_FROM_BACK, tag.getBooleanOr("TargetHitFromBack", false));
+        entityData.set(HIT_TIME, tag.getLongOr("TargetHit", -1L));
     }
 
     private static Direction horizontal(String name, Direction fallback) {

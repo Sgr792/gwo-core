@@ -5,9 +5,6 @@ import com.sgr792.gwo.client.GltfModelCache;
 import com.sgr792.gwo.client.animation.GunAnimationSetCache;
 import com.sgr792.gwo.client.arm.IndependentArmHandlerModel;
 import com.sgr792.gwo.client.render.GwoRenderPass;
-import com.sgr792.gwo.client.render.fx.FabulousMergeDepthShader;
-import com.sgr792.gwo.client.render.fx.IrisGunPostShader;
-import com.sgr792.gwo.client.render.fx.MuzzleFlashEnvShader;
 import com.sgr792.gwo.client.render.fx.muzzleFlash.MuzzleFlashRenderer;
 import com.sgr792.gwo.client.render.fx.bulletshell.BulletShellDisplay;
 import com.sgr792.gwo.client.render.fx.bulletshell.BulletShellModel;
@@ -31,30 +28,31 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
+import com.sgr792.gwo.mixin.TextureManagerAccessor;
+import net.minecraft.client.renderer.texture.TextureContents;
+import net.minecraft.client.renderer.texture.TextureProvider2d;
 
 public final class GwoRenderWarmup {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final long DEFAULT_FRAME_BUDGET_NANOS = 2_000_000L;
-    private static final ResourceLocation WHITE_TEXTURE = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
+    private static final Identifier WHITE_TEXTURE = Identifier.withDefaultNamespace("textures/misc/white.png");
     private static final RenderWarmupQueue QUEUE = new RenderWarmupQueue();
     private static final WarmupRequestCache<String> HOTBAR_KEYS = new WarmupRequestCache<>(16);
     private static final WarmupRequestCache<Residency> REQUESTS = new WarmupRequestCache<>(16);
     private static final Set<String> WARNED_FAILURES = new LinkedHashSet<>();
     private static final Map<String, Residency> RESIDENCIES = new LinkedHashMap<>(16, 0.75F, true);
-    private static final Map<ResourceLocation, TexturePreload> TEXTURE_PRELOADS = new LinkedHashMap<>();
+    private static final Map<Identifier, TexturePreload> TEXTURE_PRELOADS = new LinkedHashMap<>();
     private static final WarmupMemoryBudget MEMORY = new WarmupMemoryBudget();
-    private static final Set<ResourceLocation> MEASURED_TEXTURES = new LinkedHashSet<>();
+    private static final Set<Identifier> MEASURED_TEXTURES = new LinkedHashSet<>();
     private static Residency enqueueResidency;
     private static String currentKey = "";
     private static String targetKey = "";
@@ -116,7 +114,7 @@ public final class GwoRenderWarmup {
     public static void requestHotbar(LocalPlayer player) {
         if (!renderWarmupEnabled() || player == null) return;
         Inventory inventory = player.getInventory();
-        int selected = inventory.selected;
+        int selected = inventory.getSelectedSlot();
         Set<String> hotbarKeys = new LinkedHashSet<>();
         int settings = requestSettings();
         ItemStack selectedStack = inventory.getItem(selected);
@@ -154,7 +152,7 @@ public final class GwoRenderWarmup {
     private static boolean visitHotbarSlot(ItemStack stack, int settings, RenderWarmupQueue.Priority priority,
                                            Set<String> keys, boolean mayAdmit) {
         if (stack == null || stack.isEmpty()) return false;
-        ResourceLocation contentId = GunData.contentId(stack);
+        Identifier contentId = GunData.contentId(stack);
         GunDefinition definition = contentId == null ? null
                 : com.sgr792.gwo.content.WeaponContentRegistry.get(contentId);
         if (definition == null || definition.gltfModel() == null) return false;
@@ -185,7 +183,7 @@ public final class GwoRenderWarmup {
 
     private static String requestStack(ItemStack stack, RenderWarmupQueue.Priority priority, boolean pinned, int settings) {
         if (stack == null || stack.isEmpty()) return "";
-        ResourceLocation contentId = GunData.contentId(stack);
+        Identifier contentId = GunData.contentId(stack);
         GunDefinition definition = contentId == null ? null : com.sgr792.gwo.content.WeaponContentRegistry.get(contentId);
         if (definition == null || definition.gltfModel() == null) return "";
         CustomData data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
@@ -258,20 +256,9 @@ public final class GwoRenderWarmup {
             delayTicks--;
             return;
         }
-        int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int readFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int[] viewport = new int[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        try {
-            QUEUE.tick(frameBudgetNanos());
-            RESIDENCIES.values().forEach(GwoRenderWarmup::updateReadiness);
-        } finally {
-            // Warmup is allowed to compile, upload and issue zero-scale draws, but it must not
-            // change the framebuffer used by the next world/GUI frame.
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFramebuffer);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
-            GL11.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        }
+        // Uploads and precompilation now use explicit passes, never the window framebuffer.
+        QUEUE.tick(frameBudgetNanos());
+        RESIDENCIES.values().forEach(GwoRenderWarmup::updateReadiness);
     }
 
     public static void clear() {
@@ -348,7 +335,7 @@ public final class GwoRenderWarmup {
                 (int) TEXTURE_PRELOADS.keySet().stream().filter(id -> !MEASURED_TEXTURES.contains(id)).count());
     }
 
-    public record LoadStatus(String key, ResourceLocation gun, WarmupLoadTracker.Phase state,
+    public record LoadStatus(String key, Identifier gun, WarmupLoadTracker.Phase state,
                              boolean firstPersonReady, boolean hudReady, int completed, int pending,
                              int total, List<WarmupLoadTracker.Failure> failures) {}
     /** Soft admission estimate; deliberately does not claim total Java heap or actual VRAM. */
@@ -397,19 +384,19 @@ public final class GwoRenderWarmup {
                         timed(() -> MuzzleFlashRenderer.prepareRenderTypes(muzzle.visual())));
             }
         }
-        for (ResourceLocation texture : collectCurrentTextures(definition, snapshot)) {
+        for (Identifier texture : collectCurrentTextures(definition, snapshot)) {
             boolean required = requiredTexture(texture, definition, snapshot);
             enqueueTracked(RenderWarmupQueue.Priority.CRITICAL, "texture." + texture,
                     timedReady(() -> warmupTexture(texture)), required, required);
         }
         if (GwoClientConfig.WARMUP_FX.get()) {
-            for (ResourceLocation texture : collectFxTextures(definition)) {
+            for (Identifier texture : collectFxTextures(definition)) {
                 enqueue(RenderWarmupQueue.Priority.NORMAL, "texture.fx." + texture,
                         timedReady(() -> warmupTexture(texture)));
             }
         }
         if (GwoClientConfig.WARMUP_OPTIONAL_ATTACHMENTS.get()) {
-            for (ResourceLocation texture : collectOptionalTextures(definition, snapshot)) {
+            for (Identifier texture : collectOptionalTextures(definition, snapshot)) {
                 enqueue(RenderWarmupQueue.Priority.LOW, "texture.optional." + texture,
                         timedReady(() -> warmupTexture(texture)));
             }
@@ -424,7 +411,7 @@ public final class GwoRenderWarmup {
             enqueue(RenderWarmupQueue.Priority.NORMAL, "model.arms", timedReady(() -> warmupArmModel(definition)));
         }
         if (GwoClientConfig.WARMUP_FX.get()) {
-            ResourceLocation ammoId = GunAmmoResolver.selectedAmmo(stack, definition);
+            Identifier ammoId = GunAmmoResolver.selectedAmmo(stack, definition);
             enqueueAmmoFx(definition, ammoId, ammoId == null ? null : AmmoContentRegistry.get(ammoId));
         }
         for (ModuleTree.Unit unit : snapshot.units()) {
@@ -444,7 +431,7 @@ public final class GwoRenderWarmup {
             }
         }
         if (GwoClientConfig.WARMUP_SOUNDS.get()) {
-            for (ResourceLocation sound : collectSounds(definition)) {
+            for (Identifier sound : collectSounds(definition)) {
                 enqueue(RenderWarmupQueue.Priority.LOW, "sound." + sound, timed(() -> warmupSound(sound)));
             }
         }
@@ -465,9 +452,9 @@ public final class GwoRenderWarmup {
         enqueueResidency = null;
     }
 
-    private static Set<ResourceLocation> collectCurrentTextures(GunDefinition definition,
+    private static Set<Identifier> collectCurrentTextures(GunDefinition definition,
                                                                 ClientModuleTreeCache.Snapshot snapshot) {
-        LinkedHashSet<ResourceLocation> textures = new LinkedHashSet<>();
+        LinkedHashSet<Identifier> textures = new LinkedHashSet<>();
         add(textures, definition.gltfTexture());
         add(textures, definition.gltfNormalTexture());
         add(textures, definition.gltfSpecularTexture());
@@ -490,7 +477,7 @@ public final class GwoRenderWarmup {
         return textures;
     }
 
-    private static boolean requiredTexture(ResourceLocation texture, GunDefinition definition,
+    private static boolean requiredTexture(Identifier texture, GunDefinition definition,
                                            ClientModuleTreeCache.Snapshot snapshot) {
         if (texture.equals(definition.gltfTexture())) return true;
         if (definition.animatedSurface() != null && definition.animatedSurface().textures().contains(texture)) return true;
@@ -506,10 +493,10 @@ public final class GwoRenderWarmup {
         return false;
     }
 
-    private static Set<ResourceLocation> collectFxTextures(GunDefinition definition) {
-        LinkedHashSet<ResourceLocation> textures = new LinkedHashSet<>();
-        add(textures, ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "textures/fx/muzzle_flash/common.png"));
-        add(textures, ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "textures/fx/muzzle_smoke/common_0.png"));
+    private static Set<Identifier> collectFxTextures(GunDefinition definition) {
+        LinkedHashSet<Identifier> textures = new LinkedHashSet<>();
+        add(textures, Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "textures/fx/muzzle_flash/common.png"));
+        add(textures, Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "textures/fx/muzzle_smoke/common_0.png"));
         if (definition.muzzleEffect() != null) {
             GunDefinition.MuzzleVisualSettings visual = definition.muzzleEffect().visual();
             add(textures, visual.flameFrontTexture());
@@ -520,7 +507,7 @@ public final class GwoRenderWarmup {
             add(textures, visual.smokePuffTexture());
             add(textures, visual.smokeSustainedTexture());
         }
-        add(textures, ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "textures/entity/basic_bullet.png"));
+        add(textures, Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "textures/entity/basic_bullet.png"));
         for (AmmoDefinition ammunition : AmmoContentRegistry.definitions().values()) {
             if (ammunition == null || ammunition.models() == null) continue;
             addAmmoModelTextures(textures, ammunition.models().cartridge());
@@ -530,7 +517,7 @@ public final class GwoRenderWarmup {
         return textures;
     }
 
-    private static void addAmmoModelTextures(Set<ResourceLocation> textures,
+    private static void addAmmoModelTextures(Set<Identifier> textures,
                                              AmmoDefinition.ModelSettings model) {
         if (model == null) return;
         add(textures, model.texture());
@@ -541,16 +528,16 @@ public final class GwoRenderWarmup {
         add(textures, model.emissive());
     }
 
-    private static Set<ResourceLocation> collectOptionalTextures(GunDefinition definition,
+    private static Set<Identifier> collectOptionalTextures(GunDefinition definition,
                                                                  ClientModuleTreeCache.Snapshot snapshot) {
-        LinkedHashSet<ResourceLocation> textures = new LinkedHashSet<>();
+        LinkedHashSet<Identifier> textures = new LinkedHashSet<>();
         for (GunDefinition.ModuleDefinition module : optionalModules(definition, snapshot)) {
             addModuleTextures(textures, module);
         }
         return textures;
     }
 
-    private static void addModuleTextures(Set<ResourceLocation> textures, GunDefinition.ModuleDefinition module) {
+    private static void addModuleTextures(Set<Identifier> textures, GunDefinition.ModuleDefinition module) {
         add(textures, module.texture());
         add(textures, module.normal());
         add(textures, module.specular());
@@ -572,8 +559,8 @@ public final class GwoRenderWarmup {
         }
     }
 
-    private static Set<ResourceLocation> collectSounds(GunDefinition definition) {
-        LinkedHashSet<ResourceLocation> sounds = new LinkedHashSet<>();
+    private static Set<Identifier> collectSounds(GunDefinition definition) {
+        LinkedHashSet<Identifier> sounds = new LinkedHashSet<>();
         if (definition == null) return sounds;
         add(sounds, definition.soundEvents().fire());
         add(sounds, definition.soundEvents().fireAds());
@@ -611,30 +598,19 @@ public final class GwoRenderWarmup {
     }
 
     private static void warmupFxShaders() {
-        if (!MuzzleFlashEnvShader.isOK()) {
-            MuzzleFlashEnvShader.init();
-        }
-        if (!FabulousMergeDepthShader.isOK()) {
-            FabulousMergeDepthShader.init();
-        }
-        if (!IrisGunPostShader.isOK()) {
-            IrisGunPostShader.init();
+        for (var pass : com.sgr792.gwo.client.render.fx.PostPipeline.values()) {
+            com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(pass.pipeline,
+                    net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY.subpass(0));
         }
     }
 
-    private static boolean warmupTexture(ResourceLocation texture) {
+    private static boolean warmupTexture(Identifier texture) {
         if (texture == null) return true;
         try {
             CompletableFuture<Void> preload = TEXTURE_PRELOADS.computeIfAbsent(texture,
-                    GwoRenderWarmup::startTexturePreload).future();
+                    GwoRenderWarmup::startTexturePreload).future;
             if (!preload.isDone()) return false;
             preload.join();
-            // Vanilla resolves the future normally when it substitutes its missing-texture
-            // placeholder for an IOException. That is not successful resource readiness.
-            if (Minecraft.getInstance().getTextureManager().getTexture(texture, null)
-                    == net.minecraft.client.renderer.texture.MissingTextureAtlasSprite.getTexture()) {
-                throw new IllegalStateException("Texture preload produced a missing placeholder: " + texture);
-            }
             if (!MEASURED_TEXTURES.contains(texture)) {
                 long bytes = textureRgbaBytes(texture);
                 if (bytes == 0) return false;
@@ -646,80 +622,77 @@ public final class GwoRenderWarmup {
             warnOnce("texture." + texture, "gwo render warmup failed texture {}", texture, exception);
             TexturePreload attempt = TEXTURE_PRELOADS.remove(texture);
             var textures = Minecraft.getInstance().getTextureManager();
-            AsyncTextureReplacement.releaseOwned(textures.getTexture(texture, null), attempt == null ? null : attempt.owned(),
-                    net.minecraft.client.renderer.texture.MissingTextureAtlasSprite.getTexture(),
-                    () -> textures.release(texture));
+            if (attempt != null && attempt.registered != null
+                    && ((TextureManagerAccessor) textures).gwo$entries().get(texture) == attempt.registered) {
+                textures.release(texture);
+            }
             throw exception;
         }
     }
 
-    private static TexturePreload startTexturePreload(ResourceLocation id) {
-        Minecraft minecraft = Minecraft.getInstance();
+    private static TexturePreload startTexturePreload(Identifier id) {
+        var minecraft = Minecraft.getInstance();
         var textures = minecraft.getTextureManager();
-        var missing = net.minecraft.client.renderer.texture.MissingTextureAtlasSprite.getTexture();
-        var previous = textures.getTexture(id, null);
-        if (previous != missing) {
-            var future = Minecraft.getInstance().getTextureManager().preload(id, Util.backgroundExecutor());
-            return new TexturePreload(future, previous == null ? textures.getTexture(id, null) : null);
+        var entries = ((TextureManagerAccessor) textures).gwo$entries();
+        var attempt = new TexturePreload();
+        // Preserve existing external providers, including dynamic content not present on disk.
+        if (entries.containsKey(id)) {
+            attempt.future = CompletableFuture.completedFuture(null);
+            return attempt;
         }
-        // Vanilla preload short-circuits when an alias already maps to its shared missing
-        // texture. register safely replaces that alias without releasing the shared object.
-        // Waiting for decode first keeps register's image access off the synchronous I/O path.
-        var replacement = new RetryTexture(minecraft.getResourceManager(), id);
+        var resources = minecraft.getResourceManager();
         long generation = textureGeneration;
-        var future = AsyncTextureReplacement.afterDecode(replacement, replacement.getFuture(),
-                () -> generation == textureGeneration && textures.getTexture(id, null) == missing,
-                value -> textures.register(id, value), RetryTexture::discardDecoded, minecraft::execute);
-        return new TexturePreload(future, replacement);
-    }
-
-    private record TexturePreload(CompletableFuture<Void> future,
-                                  net.minecraft.client.renderer.texture.AbstractTexture owned) {}
-
-    private static final class RetryTexture extends net.minecraft.client.renderer.texture.PreloadedTexture {
-        private final net.minecraft.server.packs.resources.ResourceManager resources;
-        private boolean delivered;
-
-        private RetryTexture(net.minecraft.server.packs.resources.ResourceManager resources, ResourceLocation id) {
-            super(resources, id, Util.backgroundExecutor());
-            this.resources = resources;
-        }
-
-        @Override
-        protected net.minecraft.client.renderer.texture.SimpleTexture.TextureImage getTextureImage(
-                net.minecraft.server.packs.resources.ResourceManager manager) {
-            delivered = true;
-            return super.getTextureImage(manager);
-        }
-
-        private void discardDecoded() {
+        var decoded = CompletableFuture.supplyAsync(() -> {
             try {
-                if (!delivered) {
-                    delivered = true;
-                    super.getTextureImage(resources).close();
-                }
-            } finally { releaseId(); }
+                return TextureContents.load(resources, id);
+            } catch (java.io.IOException failure) {
+                throw new java.util.concurrent.CompletionException(failure);
+            }
+        }, Util.backgroundExecutor());
+        attempt.future = decoded.thenCompose(contents -> AsyncTextureReplacement.afterDecode(
+                new PreloadedProvider(contents), CompletableFuture.completedFuture(null),
+                () -> generation == textureGeneration && !entries.containsKey(id),
+                provider -> {
+                    textures.registerProvider(id, provider);
+                    attempt.registered = entries.get(id);
+                    textures.getTexture(id);
+                }, PreloadedProvider::discard, minecraft::execute));
+        return attempt;
+    }
+
+    /** Only the first upload consumes our decode. Later pack reloads use vanilla's provider. */
+    private static final class PreloadedProvider extends TextureProvider2d {
+        private TextureContents decoded;
+        PreloadedProvider(TextureContents decoded) { this.decoded = decoded; }
+
+        void discard() {
+            if (decoded != null) decoded.close();
+            decoded = null;
+        }
+
+        @Override public TextureContents prepareState(net.minecraft.server.packs.resources.ResourceManager resources,
+                                                      Identifier id) throws java.io.IOException {
+            var contents = decoded;
+            decoded = null;
+            return contents != null ? contents : super.prepareState(resources, id);
         }
     }
 
-    private static long textureRgbaBytes(ResourceLocation location) {
-        int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-        try {
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D,
-                    Minecraft.getInstance().getTextureManager().getTexture(location).getId());
-            long bytes = 0;
-            for (int level = 0; level < 32; level++) {
-                int width = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, level, GL11.GL_TEXTURE_WIDTH);
-                int height = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, level, GL11.GL_TEXTURE_HEIGHT);
-                if (width <= 0 || height <= 0) break;
-                bytes += WarmupMemoryBudget.rgbaBytes(width, height);
-                if (width == 1 && height == 1) break;
-            }
-            return bytes;
-        } finally { GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous); }
+    private static final class TexturePreload {
+        CompletableFuture<Void> future;
+        Object registered;
     }
 
-    private static void warmupSound(ResourceLocation sound) {
+    private static long textureRgbaBytes(Identifier location) {
+        var texture = Minecraft.getInstance().getTextureManager().getTexture(location).textureView().texture();
+        long bytes = 0;
+        for (int level = 0; level < texture.getMipLevels(); level++) {
+            bytes += WarmupMemoryBudget.rgbaBytes(texture.getWidth(level), texture.getHeight(level));
+        }
+        return bytes;
+    }
+
+    private static void warmupSound(Identifier sound) {
         if (sound == null) return;
         if (Minecraft.getInstance().getSoundManager().getSoundEvent(sound) == null) {
             warnOnce("sound." + sound, "gwo render warmup could not find sound {}", sound);
@@ -727,7 +700,7 @@ public final class GwoRenderWarmup {
         }
     }
 
-    private static GltfModelCache.BakedGltfModel requiredModel(ResourceLocation location, boolean gun) {
+    private static GltfModelCache.BakedGltfModel requiredModel(Identifier location, boolean gun) {
         var model = gun ? GltfModelCache.getGunIfReady(location) : GltfModelCache.getIfReady(location);
         if (model == null) {
             String failure = GltfModelCache.failureReason(location, gun);
@@ -784,7 +757,7 @@ public final class GwoRenderWarmup {
         return requiredModel(settings.model(), false) != null;
     }
 
-    private static void enqueueAmmoFx(GunDefinition gun, ResourceLocation ammoId, AmmoDefinition ammunition) {
+    private static void enqueueAmmoFx(GunDefinition gun, Identifier ammoId, AmmoDefinition ammunition) {
         AmmoDefinition.VisualModels visuals = ammunition == null ? null : ammunition.models();
         if (ammoId == null || visuals == null) return;
         String key = ammoId.toString().replace(':', '.');
@@ -892,7 +865,7 @@ public final class GwoRenderWarmup {
                                          GwoRenderPass pass) {
         GltfModelCache.BakedGltfModel model = requiredModel(module.model(), false);
         if (model == null) return false;
-        ResourceLocation texture = module.texture() == null
+        Identifier texture = module.texture() == null
                 ? (definition.gltfTexture() == null ? WHITE_TEXTURE : definition.gltfTexture())
                 : module.texture();
         GltfRenderMaterial material = new GltfRenderMaterial(texture, module.normal(), module.specular(),
@@ -1049,14 +1022,14 @@ public final class GwoRenderWarmup {
         };
     }
 
-    private static void add(Set<ResourceLocation> values, ResourceLocation value) {
+    private static void add(Set<Identifier> values, Identifier value) {
         if (value != null) {
             values.add(value);
         }
     }
 
-    private static ResourceLocation resource(String value) {
-        return value == null || value.isBlank() ? null : ResourceLocation.tryParse(value);
+    private static Identifier resource(String value) {
+        return value == null || value.isBlank() ? null : Identifier.tryParse(value);
     }
 
     private static List<GunDefinition.ModuleDefinition> optionalModules(GunDefinition definition,
@@ -1079,7 +1052,7 @@ public final class GwoRenderWarmup {
         return snapshot == null ? "" : snapshot.warmupSignature();
     }
 
-    static String warmupKey(ResourceLocation contentId, ClientModuleTreeCache.Snapshot snapshot,
+    static String warmupKey(Identifier contentId, ClientModuleTreeCache.Snapshot snapshot,
                                     int settings) {
         return contentId + "|" + moduleSignature(snapshot)
                 + "|iris=" + ((settings & 1) != 0)
@@ -1090,7 +1063,7 @@ public final class GwoRenderWarmup {
 
     private static final class Residency {
         private final String key;
-        private final ResourceLocation gun;
+        private final Identifier gun;
         private final GunDefinition definition;
         private RenderWarmupQueue.Priority requestedPriority;
         private final String prefix;
@@ -1101,7 +1074,7 @@ public final class GwoRenderWarmup {
         private final ItemStack stack;
         private final WarmupLoadTracker loads = new WarmupLoadTracker();
 
-        private Residency(String key, ResourceLocation gun, GunDefinition definition, String prefix,
+        private Residency(String key, Identifier gun, GunDefinition definition, String prefix,
                           long lastAccess, boolean pinned, RenderWarmupQueue.Priority priority, ItemStack stack) {
             this.key = key;
             this.gun = gun;

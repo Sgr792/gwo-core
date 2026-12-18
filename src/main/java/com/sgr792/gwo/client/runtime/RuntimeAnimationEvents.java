@@ -6,7 +6,7 @@ import com.sgr792.gwo.item.GunData;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 public final class RuntimeAnimationEvents {
@@ -135,7 +135,7 @@ public final class RuntimeAnimationEvents {
 
     private static WeaponEvent configuredEventType(String state, ItemStack stack) {
         if (state == null || state.isBlank() || stack == null || stack.isEmpty()) return null;
-        ResourceLocation id = GunData.contentId(stack);
+        Identifier id = GunData.contentId(stack);
         GunDefinition definition = id == null ? null : WeaponContentRegistry.get(id);
         String configured = definition == null ? null : definition.animationEvent(state);
         return parseEventType(configured);
@@ -149,7 +149,7 @@ public final class RuntimeAnimationEvents {
     private static Map<String, String> params(ItemStack stack, boolean append, String animationState,
                                               float transitionSeconds) {
         HashMap<String, String> params = new HashMap<>();
-        ResourceLocation id = stack == null || stack.isEmpty() ? null : GunData.contentId(stack);
+        Identifier id = stack == null || stack.isEmpty() ? null : GunData.contentId(stack);
         if (id != null) {
             params.put("content", id.toString());
         }

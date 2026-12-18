@@ -1,21 +1,20 @@
 package com.sgr792.gwo.client.hud;
 
 import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.commands.GpuFence;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.sgr792.gwo.client.render.GwoEffectBatch;
+import net.minecraft.client.renderer.Projection;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexSorting;
 import com.sgr792.gwo.client.GltfGunRenderer;
 import com.sgr792.gwo.client.GltfModelCache;
 import com.sgr792.gwo.client.render.context.GunRenderObject;
 import com.sgr792.gwo.client.render.context.GunRenderObjectCache;
 import com.sgr792.gwo.modular.ModuleTree;
 import java.util.HashSet;
-import com.sgr792.gwo.client.render.gpu.GwoShaders;
 import com.sgr792.gwo.client.render.warmup.GwoRenderWarmup;
 import com.sgr792.gwo.client.runtime.ClientModuleTreeCache;
 import com.sgr792.gwo.content.GunDefinition;
@@ -24,20 +23,12 @@ import java.nio.ByteBuffer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GL15;
-import org.lwjgl.opengl.GL21;
-import org.lwjgl.opengl.GL32;
 
 /**
  * Generates a side-profile HUD silhouette only when the installed module signature changes.
@@ -59,14 +50,13 @@ public final class HudWeaponIconRenderer {
             };
 
     private static Pending pending;
-
     private HudWeaponIconRenderer() {}
 
-    public static boolean render(GuiGraphics graphics, ItemStack stack, GunDefinition definition,
+    public static boolean render(GuiGraphicsExtractor graphics, ItemStack stack, GunDefinition definition,
                                  GltfGunRenderer renderer, int x, int y, int width, int height) {
 
         if (graphics == null || stack == null || stack.isEmpty() || definition == null || renderer == null
-                || !RenderSystem.isOnRenderThread() || GwoShaders.hudWeaponSilhouette() == null) {
+                || !RenderSystem.isOnRenderThread()) {
             return false;
         }
         ClientModuleTreeCache.Snapshot snapshot = HUD_SNAPSHOTS.computeIfAbsent(
@@ -79,7 +69,7 @@ public final class HudWeaponIconRenderer {
                     () -> GwoRenderWarmup.allowHudIconRender(stack)
                             && com.sgr792.gwo.client.StaticGunDisplay.previewReady(
                                 GltfModelCache.getGunIfReady(definition.gltfModel()), definition, snapshot),
-                    () -> generate(key, graphics, stack, definition, snapshot, renderer), () -> pending != null);
+                    () -> generate(key, stack, definition, snapshot, renderer), () -> pending != null);
         }
         if (entry == null) return false;
         draw(graphics, entry, x, y, width, height);
@@ -89,14 +79,14 @@ public final class HudWeaponIconRenderer {
 
     public static void clear() {
         if (!RenderSystem.isOnRenderThread()) {
-            RenderSystem.recordRenderCall(HudWeaponIconRenderer::clearOnRenderThread);
+            net.minecraft.client.Minecraft.getInstance().execute(HudWeaponIconRenderer::clearOnRenderThread);
             return;
         }
         clearOnRenderThread();
     }
 
     static String contentKey(ItemStack stack, GunDefinition definition) {
-        ResourceLocation contentId = GunData.contentId(stack);
+        Identifier contentId = GunData.contentId(stack);
         if (contentId != null) return contentId.toString();
         return definition.gltfModel() == null ? "" : definition.gltfModel().toString();
     }
@@ -125,27 +115,26 @@ public final class HudWeaponIconRenderer {
                 .filter(unit -> !excluded.contains(unit.nodeId())).toList());
     }
 
-    private static Entry generate(HudWeaponIconCache.Key key, GuiGraphics graphics, ItemStack stack,
+    private static Entry generate(HudWeaponIconCache.Key key, ItemStack stack,
                                   GunDefinition definition, ClientModuleTreeCache.Snapshot snapshot, GltfGunRenderer renderer) {
-        var state = FramebufferViewportState.capture();
         try {
             if (pending == null) {
                 var model = GltfModelCache.getGunIfReady(definition.gltfModel());
                 if (model == null || model.isEmpty()) return null;
                 var texture = definition.gltfTexture() == null
-                        ? ResourceLocation.withDefaultNamespace("textures/misc/white.png") : definition.gltfTexture();
+                        ? Identifier.withDefaultNamespace("textures/misc/white.png") : definition.gltfTexture();
                 var object = GunRenderObjectCache.get(definition, snapshot, model, texture, "hud_without_charms", null);
                 pending = new Pending(key, object);
-                pending.submit(graphics, stack, renderer);
+                pending.submit(stack, renderer);
                 return null;
             }
-            int status = GL32.glClientWaitSync(pending.fence, 0, 0L);
-            if (status == GL32.GL_TIMEOUT_EXPIRED) return null;
-            if (status == GL32.GL_WAIT_FAILED) throw new IllegalStateException("HUD pixel transfer failed");
+            if (!pending.fence.awaitCompletion(0L)) return null;
+            pending.fence.close();
+            pending.fence = null;
             var bounds = pending.bounds();
             if (bounds != null && bounds.touchesEdge() && pending.attempts < 4) {
                 pending.scale *= .68f;
-                pending.submit(graphics, stack, renderer);
+                pending.submit(stack, renderer);
                 return null;
             }
             TextureTarget composite = bounds == null ? null : bakeComposite(pending.source);
@@ -153,29 +142,26 @@ public final class HudWeaponIconRenderer {
             return composite == null ? null : new Entry(composite, bounds.withMargin(12));
         } catch (RuntimeException failure) {
             discardPending();
+            com.mojang.logging.LogUtils.getLogger().warn("GWO HUD icon generation failed for {}", key, failure);
             return null;
-        } finally {
-            state.restore();
         }
     }
 
     private static void discardPending() {
         if (pending == null) return;
-        var old = pending;
+        if (pending.fence != null) pending.fence.close();
+        if (pending.readback != null) pending.readback.close();
+        pending.source.destroyBuffers();
         pending = null;
-        if (old.fence != 0) GL32.glDeleteSync(old.fence);
-        GL15.glDeleteBuffers(old.pbo);
-        var state = FramebufferViewportState.capture();
-        try { old.source.destroyBuffers(); }
-        finally { state.restore(); }
     }
 
     private static final class Pending {
         final HudWeaponIconCache.Key key;
         final GunRenderObject object;
-        final TextureTarget source = new TextureTarget(TARGET_WIDTH, TARGET_HEIGHT, true, Minecraft.ON_OSX);
-        final int pbo = GL15.glGenBuffers();
-        long fence;
+        final TextureTarget source = new TextureTarget("GWO icon", TARGET_WIDTH, TARGET_HEIGHT,
+                GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+        GpuBuffer readback;
+        GpuFence fence;
         float scale = 8f;
         int attempts;
 
@@ -184,148 +170,55 @@ public final class HudWeaponIconRenderer {
             this.object = object;
         }
 
-        void submit(GuiGraphics graphics, ItemStack stack, GltfGunRenderer renderer) {
-            graphics.flush();
-            source.setFilterMode(GL11.GL_LINEAR);
-            source.setClearColor(0, 0, 0, 0);
+        void submit(ItemStack stack, GltfGunRenderer renderer) {
             renderTarget(source, stack, object, renderer, scale);
-            int previous = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
-            int row = GL11.glGetInteger(GL11.GL_PACK_ROW_LENGTH);
-            int skipRows = GL11.glGetInteger(GL11.GL_PACK_SKIP_ROWS);
-            int skipPixels = GL11.glGetInteger(GL11.GL_PACK_SKIP_PIXELS);
-            try {
-                GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, pbo);
-                if (attempts++ == 0) GL15.glBufferData(GL21.GL_PIXEL_PACK_BUFFER,
-                        (long) TARGET_WIDTH * TARGET_HEIGHT * 4, GL15.GL_STREAM_READ);
-                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, source.frameBufferId);
-                GL11.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
-                GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
-                GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
-                GL11.glPixelStorei(GL11.GL_PACK_SKIP_PIXELS, 0);
-                GL11.glReadPixels(0, 0, TARGET_WIDTH, TARGET_HEIGHT, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L);
-                fence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-                if (fence == 0) throw new IllegalStateException("HUD fence unavailable");
-            } finally {
-                GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, row);
-                GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, skipRows);
-                GL11.glPixelStorei(GL11.GL_PACK_SKIP_PIXELS, skipPixels);
-                GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, previous);
-            }
+            var device = RenderSystem.getDevice();
+            if (readback == null) readback = device.createBuffer(() -> "GWO HUD alpha",
+                    GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) TARGET_WIDTH * TARGET_HEIGHT * 4);
+            var commands = device.createCommandEncoder();
+            commands.copyTextureToBuffer(source.getColorTexture(), readback, 0L, 0);
+            fence = commands.createFence();
+            commands.submit();
+            attempts++;
         }
 
         Bounds bounds() {
-            GL32.glDeleteSync(fence);
-            fence = 0;
-            int previous = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
-            GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, pbo);
-            try {
-                ByteBuffer pixels = GL30.glMapBufferRange(GL21.GL_PIXEL_PACK_BUFFER, 0,
-                        (long) TARGET_WIDTH * TARGET_HEIGHT * 4, GL30.GL_MAP_READ_BIT);
-                if (pixels == null) return null;
-                Bounds result;
-                boolean valid;
-                try { result = solidBounds(pixels); }
-                finally { valid = GL15.glUnmapBuffer(GL21.GL_PIXEL_PACK_BUFFER); }
-                return valid ? result : null;
-            } finally { GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, previous); }
+            try (var mapped = readback.map(true, false)) {
+                return solidBounds(mapped.data());
+            }
         }
     }
 
-    /** Runs the expensive S-RGB/G-alpha neighborhood shader once per module signature. */
+    /** Keep straight alpha here. The GUI applies the blend when the icon is drawn. */
     private static TextureTarget bakeComposite(TextureTarget source) {
-        ShaderInstance shader = GwoShaders.hudWeaponSilhouette();
-        if (source == null || shader == null) return null;
-        TextureTarget composite = new TextureTarget(TARGET_WIDTH, TARGET_HEIGHT, false, Minecraft.ON_OSX);
-        composite.setFilterMode(GL11.GL_LINEAR);
-        composite.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
-        int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int[] viewport = new int[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
-        boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
-        RenderSystem.backupProjectionMatrix();
-        RenderSystem.getModelViewStack().pushMatrix();
+        var composite = new TextureTarget("GWO silhouette", TARGET_WIDTH, TARGET_HEIGHT, GpuFormat.RGBA8_UNORM, null);
+        var encoder = RenderSystem.getDevice().createCommandEncoder();
+        encoder.clearColorTexture(composite.getColorTexture(), new org.joml.Vector4f(0.0F));
         try {
-            composite.clear(Minecraft.ON_OSX);
-            composite.bindWrite(true);
-            RenderSystem.setProjectionMatrix(new Matrix4f(), VertexSorting.DISTANCE_TO_ORIGIN);
-            RenderSystem.getModelViewStack().identity();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.disableDepthTest();
-            RenderSystem.disableCull();
-            // Store straight S RGB and G alpha. Blending here would premultiply the baked RGB;
-            // normal HUD blending is performed later when the cached texture is displayed.
-            RenderSystem.disableBlend();
-            RenderSystem.setShader(() -> shader);
-            RenderSystem.setShaderTexture(0, source.getColorTextureId());
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            Matrix4f identity = new Matrix4f();
-            BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,
-                    DefaultVertexFormat.POSITION_TEX);
-            buffer.addVertex(identity, -1.0F, -1.0F, 0.0F).setUv(0.0F, 0.0F);
-            buffer.addVertex(identity, 1.0F, -1.0F, 0.0F).setUv(1.0F, 0.0F);
-            buffer.addVertex(identity, 1.0F, 1.0F, 0.0F).setUv(1.0F, 1.0F);
-            buffer.addVertex(identity, -1.0F, 1.0F, 0.0F).setUv(0.0F, 1.0F);
-            BufferUploader.drawWithShader(buffer.buildOrThrow());
+            com.sgr792.gwo.client.render.fx.PostPipeline.ICON.draw(composite.getColorTextureView(), null,
+                    source.getColorTextureView());
             return composite;
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException e) {
             composite.destroyBuffers();
-            return null;
-        } finally {
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            RenderSystem.getModelViewStack().popMatrix();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.restoreProjectionMatrix();
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
-            RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-            if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
-            if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
-            if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
+            throw e;
         }
     }
 
     private static void renderTarget(TextureTarget target, ItemStack stack, GunRenderObject renderObject,
                                      GltfGunRenderer renderer, float scale) {
-        int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int[] viewport = new int[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
-        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
-        RenderSystem.backupProjectionMatrix();
-        RenderSystem.getModelViewStack().pushMatrix();
-        try {
-            target.clear(Minecraft.ON_OSX);
-            target.bindWrite(true);
-            RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(
-                    0.0F, TARGET_WIDTH, TARGET_HEIGHT, 0.0F, -1000.0F, 1000.0F),
-                    VertexSorting.DISTANCE_TO_ORIGIN);
-            RenderSystem.getModelViewStack().identity();
-            RenderSystem.applyModelViewMatrix();
-            PoseStack poseStack = new PoseStack();
-            poseStack.translate(TARGET_WIDTH * 0.5F, TARGET_HEIGHT * 0.53F, 0.0F);
-            poseStack.scale(scale, -scale, scale);
-            poseStack.mulPose(new Quaternionf().rotationY((float) Math.PI));
-            RenderSystem.enableDepthTest();
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-            renderer.renderModifyScreen(stack, renderObject, poseStack, buffers,
-                    0x00F000F0, OverlayTexture.NO_OVERLAY, 1.0F);
-            buffers.endBatch();
-        } finally {
-            RenderSystem.getModelViewStack().popMatrix();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.restoreProjectionMatrix();
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
-            RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-            if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
-            if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
-        }
+        var commands = RenderSystem.getDevice().createCommandEncoder();
+        commands.clearColorTexture(target.getColorTexture(), new org.joml.Vector4f(0.0F));
+        commands.clearDepthTexture(target.getDepthTexture(), 0.0);
+        var projection = new Projection();
+        projection.setupOrtho(-1000, 1000, TARGET_WIDTH, TARGET_HEIGHT, true);
+        PoseStack poses = new PoseStack();
+        poses.translate(TARGET_WIDTH * 0.5F, TARGET_HEIGHT * 0.53F, 0.0F);
+        poses.scale(scale, -scale, scale);
+        poses.rotate(new Quaternionf().rotationY((float) Math.PI));
+        GwoEffectBatch.render("GWO HUD model", projection.getMatrix(new Matrix4f()),
+                com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC, target.getColorTextureView(), target.getDepthTextureView(),
+                buffers -> renderer.renderModifyScreen(stack, renderObject, poses, buffers,
+                        0x00F000F0, OverlayTexture.NO_OVERLAY, 1.0F));
     }
 
     private static Bounds solidBounds(ByteBuffer pixels) {
@@ -347,7 +240,7 @@ public final class HudWeaponIconRenderer {
         return maxX < minX || maxY < minY ? null : new Bounds(minX, minY, maxX, maxY);
     }
 
-    private static void draw(GuiGraphics graphics, Entry entry, int x, int y, int width, int height) {
+    private static void draw(GuiGraphicsExtractor graphics, Entry entry, int x, int y, int width, int height) {
         Bounds bounds = entry.bounds();
         float sourceAspect = bounds.width() / (float) Math.max(1, bounds.height());
         float drawWidth = width;
@@ -365,33 +258,15 @@ public final class HudWeaponIconRenderer {
         float vBottom = bounds.minY() / (float) TARGET_HEIGHT;
         float vTop = (bounds.maxY() + 1.0F) / TARGET_HEIGHT;
 
-        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
-        boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
-        RenderSystem.disableDepthTest();
-        RenderSystem.disableCull();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        RenderSystem.setShaderTexture(0, entry.target().getColorTextureId());
-        Matrix4f matrix = graphics.pose().last().pose();
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        drawQuad(matrix, left, top, right, bottom, u0, u1, vBottom, vTop);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
-        if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
-        if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
-    }
-
-    private static void drawQuad(Matrix4f matrix, float left, float top, float right, float bottom,
-                                 float u0, float u1, float vBottom, float vTop) {
-        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,
-                DefaultVertexFormat.POSITION_TEX);
-        buffer.addVertex(matrix, left, top, 0.0F).setUv(u0, vTop);
-        buffer.addVertex(matrix, left, bottom, 0.0F).setUv(u0, vBottom);
-        buffer.addVertex(matrix, right, bottom, 0.0F).setUv(u1, vBottom);
-        buffer.addVertex(matrix, right, top, 0.0F).setUv(u1, vTop);
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(left, top);
+            graphics.pose().scale(right - left, bottom - top);
+            graphics.blit(entry.target().getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
+                    0, 0, 1, 1, u0, u1, vTop, vBottom);
+        } finally {
+            graphics.pose().popMatrix();
+        }
     }
 
     private static void clearOnRenderThread() {
@@ -406,24 +281,6 @@ public final class HudWeaponIconRenderer {
     }
 
     private record Entry(TextureTarget target, Bounds bounds) {}
-
-    private record FramebufferViewportState(int readFramebuffer, int drawFramebuffer,
-                                            int x, int y, int width, int height) {
-        static FramebufferViewportState capture() {
-            int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-            int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-            int[] viewport = new int[4];
-            GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-            return new FramebufferViewportState(read, draw,
-                    viewport[0], viewport[1], viewport[2], viewport[3]);
-        }
-
-        void restore() {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFramebuffer);
-            RenderSystem.viewport(x, y, width, height);
-        }
-    }
 
     private record Bounds(int minX, int minY, int maxX, int maxY) {
         int width() {

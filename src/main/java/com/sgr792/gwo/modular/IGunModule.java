@@ -4,7 +4,7 @@ import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.item.FireMode;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
@@ -20,7 +20,7 @@ public interface IGunModule extends IModular, IAmmoSource, IGunView {
     String STATES_KEY = "gwo_states";
     String DATA_CHANGED_KEY = "gwo_data_changed";
 
-    void serverInitData(ItemStack stack, ResourceLocation contentId, GunDefinition definition);
+    void serverInitData(ItemStack stack, Identifier contentId, GunDefinition definition);
     default void fullSyncFromServer(ItemStack stack, CompoundTag data) {
         com.sgr792.gwo.item.GunData.fullSyncFromServer(stack, data);
     }

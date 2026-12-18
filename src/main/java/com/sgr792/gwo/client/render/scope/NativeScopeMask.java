@@ -63,6 +63,9 @@ public final class NativeScopeMask {
 
     public static void draw(GltfModelCache.BakedGltfModel model, String node,
                      Matrix4f modelView, Matrix4f projection) {
+        if (!(net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTextureView()
+                instanceof com.mojang.renderpearl.backend.opengl.GlTextureView))
+            throw new IllegalStateException("The legacy signed-mask JNI backend requires an OpenGL context");
         int previous = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
         try {

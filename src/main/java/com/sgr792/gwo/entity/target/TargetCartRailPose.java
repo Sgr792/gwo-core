@@ -32,7 +32,7 @@ public record TargetCartRailPose(Vec3 contact, float yaw, float pitch) {
         // maps continuously onto the painted rail, including both straight-to-curve boundaries.
         var chord = rail.end.subtract(rail.start);
         var relative = position.subtract(rail.start);
-        double t = Mth.clamp((relative.x * chord.x + relative.z * chord.z) / chord.horizontalDistanceSqr(), 0, 1);
+        double t = Math.clamp((relative.x * chord.x + relative.z * chord.z) / chord.horizontalDistanceSqr(), 0, 1);
         double half = HALF_WHEELBASE / rail.layout.length;
         var a = rail.axle(cart, t - half);
         var b = rail.axle(cart, t + half);
@@ -89,7 +89,7 @@ public record TargetCartRailPose(Vec3 contact, float yaw, float pitch) {
         var level = cart.level();
         var state = level.getBlockState(pos);
         if (!(state.getBlock() instanceof BaseRailBlock block)) return null;
-        var layout = Layout.SHAPES.get(block.getRailDirection(state, level, pos, cart));
+        var layout = Layout.SHAPES.get(block.getRailShape(state, level, pos, cart));
         var center = Vec3.atBottomCenterOf(pos).add(0, 1.0 / 16, 0);
         var start = center.relative(layout.from, .5).add(0, layout.fromY, 0);
         var end = center.relative(layout.to, .5).add(0, layout.toY, 0);

@@ -2,8 +2,11 @@
   "type": "minecraft:crafting_shapeless",
   "category": "misc",
   "ingredients": [
-    { "item": "gwo:training_target" },
-    { "item": "minecraft:minecart" }
+    "gwo:training_target",
+    "minecraft:minecart"
   ],
-  "result": { "id": "gwo:target_cart", "count": 1 }
+  "result": {
+    "id": "gwo:target_cart",
+    "count": 1
+  }
 }

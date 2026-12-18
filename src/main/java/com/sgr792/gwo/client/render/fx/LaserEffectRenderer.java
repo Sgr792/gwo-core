@@ -1,7 +1,8 @@
 package com.sgr792.gwo.client.render.fx;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import com.sgr792.gwo.client.render.GwoEffectBatch;
+import com.sgr792.gwo.client.render.HandProjection;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.sgr792.gwo.client.animation.RuntimeGunState;
 import com.sgr792.gwo.client.camera.GunWeaponStatus;
@@ -19,10 +20,9 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.LevelAccessor;
@@ -30,18 +30,15 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-@OnlyIn(Dist.CLIENT)
 public final class LaserEffectRenderer {
     private static final int LASER_CAP_SEGMENTS = 12;
-    private static final ResourceLocation WHITE_TEXTURE =
-            ResourceLocation.withDefaultNamespace("textures/misc/white.png");
+    private static final Identifier WHITE_TEXTURE =
+            Identifier.withDefaultNamespace("textures/misc/white.png");
     private static final Matrix4f WORLD_PROJECTION = new Matrix4f();
     private static final LaserHitCache HIT_CACHE = new LaserHitCache();
     private static final Map<UUID, Entity> OWNER_CACHE = new HashMap<>();
@@ -65,7 +62,7 @@ public final class LaserEffectRenderer {
      * AFTER_LEVEL runs before the hand pass, so deferring this pose to the world renderer would
      * make the beam use a previous-frame gun transform and visibly detach during animation.
      */
-    public static void renderFirstPerson(String nodeId, Matrix4f emitterPose, MultiBufferSource buffers,
+    public static void renderFirstPerson(String nodeId, Matrix4f emitterPose, GwoGeometryBatch buffers,
                                          int color, float range, float beamWidth, float beamAlpha,
                                          float dotSize, float dotAlpha, Vector3f forwardAxis) {
         renderAttached(nodeId, emitterPose, buffers, true, false, null, color, range, beamWidth, beamAlpha,
@@ -73,7 +70,7 @@ public final class LaserEffectRenderer {
     }
 
     /** Draws a second local-beam pass clipped by the active magnified-scope stencil. */
-    public static void renderFirstPersonScopeOverlay(String nodeId, Matrix4f emitterPose, MultiBufferSource buffers,
+    public static void renderFirstPersonScopeOverlay(String nodeId, Matrix4f emitterPose, GwoGeometryBatch buffers,
                                                      int color, float range, float beamWidth, float beamAlpha,
                                                      float dotSize, float dotAlpha, Vector3f forwardAxis) {
         renderAttached(nodeId, emitterPose, buffers, true, true, null, color, range, beamWidth, beamAlpha,
@@ -81,14 +78,14 @@ public final class LaserEffectRenderer {
     }
 
     /** Draws a remote player's laser from the exact module/tag pose used by that entity render. */
-    public static void renderThirdPerson(String nodeId, Matrix4f emitterPose, MultiBufferSource buffers,
+    public static void renderThirdPerson(String nodeId, Matrix4f emitterPose, GwoGeometryBatch buffers,
                                          UUID ownerId, int color, float range, float beamWidth, float beamAlpha,
                                          float dotSize, float dotAlpha, Vector3f forwardAxis) {
         renderAttached(nodeId, emitterPose, buffers, false, false, ownerId, color, range, beamWidth, beamAlpha,
                 dotSize, dotAlpha, forwardAxis);
     }
 
-    private static void renderAttached(String nodeId, Matrix4f emitterPose, MultiBufferSource buffers,
+    private static void renderAttached(String nodeId, Matrix4f emitterPose, GwoGeometryBatch buffers,
                                        boolean firstPerson, boolean scopeOverlay, UUID ownerId,
                                        int color, float range, float beamWidth, float beamAlpha,
                                        float dotSize, float dotAlpha, Vector3f forwardAxis) {
@@ -99,7 +96,7 @@ public final class LaserEffectRenderer {
         if (cachedLevel != minecraft.level) resetLevelCache(minecraft.level);
 
         RenderScratch scratch = RENDER_SCRATCH.get();
-        Matrix4f currentProjection = scratch.currentProjection.set(RenderSystem.getProjectionMatrix());
+        Matrix4f currentProjection = scratch.currentProjection.set(firstPerson ? HandProjection.matrix() : WORLD_PROJECTION);
         Vector3f handStart = emitterPose.transformPosition(scratch.handStart.zero());
         Vector3f axis = forwardAxis == null
                 ? scratch.axis.set(1.0F, 0.0F, 0.0F) : scratch.axis.set(forwardAxis);
@@ -107,7 +104,7 @@ public final class LaserEffectRenderer {
         if (handDirection.lengthSquared() < 1.0E-8F) return;
         handDirection.normalize();
 
-        Camera camera = minecraft.gameRenderer.getMainCamera();
+        Camera camera = minecraft.gameRenderer.mainCamera();
         Vector3f worldStartOffset = firstPerson
                 ? handToWorldView(handStart, currentProjection, scratch.worldStartOffset)
                 : scratch.worldStartOffset.set(handStart);
@@ -116,7 +113,7 @@ public final class LaserEffectRenderer {
                 : scratch.worldDirection.set(handDirection);
         worldStartOffset.rotate(camera.rotation());
         worldDirection.rotate(camera.rotation()).normalize();
-        Vec3 cameraPosition = camera.getPosition();
+        Vec3 cameraPosition = camera.position();
 
         NodeState state = scratch.state.reset();
         state.ownerId = ownerId;
@@ -193,27 +190,31 @@ public final class LaserEffectRenderer {
             RenderType capRenderType = scopeOverlay
                     ? GwoRenderTypes.getScopeLaserCapOverlay(WHITE_TEXTURE)
                     : GwoRenderTypes.getLaserCap(WHITE_TEXTURE);
-            MultiBufferSource.BufferSource immediate = firstPerson || laserLayer != null
-                    ? MultiBufferSource.immediate(FirstPersonBufferHolder.BUFFER) : null;
-            MultiBufferSource targetBuffers = immediate == null ? buffers : immediate;
-            VertexConsumer consumer = targetBuffers.getBuffer(renderType);
-            emitBeam(consumer, emitterPose, drawState,
-                    new Vec3(localCamera.x, localCamera.y, localCamera.z));
-            if (immediate != null) {
-                immediate.endBatch(renderType);
-            }
-            VertexConsumer capConsumer = targetBuffers.getBuffer(capRenderType);
-            Vector3f localRight = inverseEmitter.transformDirection(scratch.localRight.set(1.0F, 0.0F, 0.0F))
-                    .normalize();
-            Vector3f localUp = inverseEmitter.transformDirection(scratch.localUp.set(0.0F, 1.0F, 0.0F))
-                    .normalize();
-            emitBeamCaps(capConsumer, emitterPose, drawState, localRight, localUp);
-            if (drawState.hit) {
-                emitDot(capConsumer, emitterPose, drawState,
-                        localRight, localUp);
-            }
-            if (immediate != null) {
-                immediate.endBatch(capRenderType);
+            java.util.function.Consumer<GwoGeometryBatch> draw = targetBuffers -> {
+                VertexConsumer consumer = targetBuffers.getBuffer(renderType);
+                emitBeam(consumer, emitterPose, drawState,
+                        new Vec3(localCamera.x, localCamera.y, localCamera.z));
+                if (firstPerson) {
+                    targetBuffers.endBatch(renderType);
+                }
+                VertexConsumer capConsumer = targetBuffers.getBuffer(capRenderType);
+                Vector3f localRight = inverseEmitter.transformDirection(scratch.localRight.set(1.0F, 0.0F, 0.0F))
+                        .normalize();
+                Vector3f localUp = inverseEmitter.transformDirection(scratch.localUp.set(0.0F, 1.0F, 0.0F))
+                        .normalize();
+                emitBeamCaps(capConsumer, emitterPose, drawState, localRight, localUp);
+                if (drawState.hit) {
+                    emitDot(capConsumer, emitterPose, drawState,
+                            localRight, localUp);
+                }
+                if (firstPerson) {
+                    targetBuffers.endBatch(capRenderType);
+                }
+            };
+            if (laserLayer != null) {
+                GwoEffectBatch.render("GWO laser", null, laserLayer.color(), HandProjection.depth(), draw);
+            } else {
+                draw.accept(buffers);
             }
         }
     }
@@ -272,14 +273,14 @@ public final class LaserEffectRenderer {
     }
 
     private static void captureWorldProjection(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || IrisCompat.isRenderingShadowPass()) return;
-        WORLD_PROJECTION.set(event.getProjectionMatrix());
+        if (!(event instanceof RenderLevelStageEvent.AfterLevel) || IrisCompat.isRenderingShadowPass()) return;
+        WORLD_PROJECTION.set(event.getLevelRenderState().cameraRenderState.projectionMatrix);
         worldProjectionReady = true;
     }
 
     private static boolean updateFirstPersonHit(Minecraft minecraft, String nodeId, NodeState beam,
                                                 RenderScratch scratch, Camera camera) {
-        float partial = minecraft.getTimer().getGameTimeDeltaPartialTick(false);
+        float partial = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         GunWeaponStatus status = GunWeaponStatus.INSTANCE;
         float cant = RuntimeGunState.cantedAimProgress(partial);
         float weight = LaserReticle.blend(Math.max(status.aimingProgress(partial), cant));
@@ -294,7 +295,7 @@ public final class LaserEffectRenderer {
                 com.sgr792.gwo.client.runtime.RuntimeBonePoseCache.frameIndex(),
                 status.opticAimProgress(partial), cant, WORLD_PROJECTION, scratch.currentProjection,
                 camera.rotation(), scratch.viewVector);
-        sight.start = LaserReticle.parallaxOrigin(camera.getPosition(), beam.start, sight.direction,
+        sight.start = LaserReticle.parallaxOrigin(camera.position(), beam.start, sight.direction,
                 WORLD_PROJECTION, scratch.currentProjection);
         sight.range = beam.range;
         updateHit(minecraft, nodeId + ":view", sight);
@@ -318,7 +319,7 @@ public final class LaserEffectRenderer {
 
     private static void updateHit(Minecraft minecraft, String nodeId, NodeState state) {
         long tick = minecraft.level.getGameTime();
-        float partialTick = minecraft.getTimer().getGameTimeDeltaPartialTick(false);
+        float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         long frame = com.sgr792.gwo.client.runtime.RuntimeBonePoseCache.frameIndex();
         LaserHitCache.Sample cached = HIT_CACHE.get(nodeId, tick, partialTick, frame,
                 state.start, state.direction, state.range);
@@ -398,7 +399,7 @@ public final class LaserEffectRenderer {
                 return new LaserHitCache.Hit(state.range, null, false, frameOnly);
             }
             return new LaserHitCache.Hit(start.distanceTo(end),
-                    Vec3.atLowerCornerOf(blockHit.getDirection().getNormal()), true, frameOnly);
+                    blockHit.getDirection().getUnitVec3(), true, frameOnly);
         }
         if (nearestNormal == null) {
             AABB bounds = nearestEntity instanceof MovingTargetCart cart
@@ -567,7 +568,7 @@ public final class LaserEffectRenderer {
         consumer.addVertex(pose, (float) point.x, (float) point.y, (float) point.z)
                 .setColor(red, green, blue, finalAlpha)
                 .setUv(u, v)
-                .setLight(LightTexture.FULL_BRIGHT);
+                .setLight(LightCoordsUtil.FULL_BRIGHT);
     }
 
     private static final class NodeState {
@@ -606,14 +607,6 @@ public final class LaserEffectRenderer {
             beamEndAlphaScale = 0.62F;
             hit = false;
             return this;
-        }
-    }
-
-    /** Keeps native buffer allocation out of pure unit tests that only use projection helpers. */
-    private static final class FirstPersonBufferHolder {
-        private static final ByteBufferBuilder BUFFER = new ByteBufferBuilder(4096);
-
-        private FirstPersonBufferHolder() {
         }
     }
 

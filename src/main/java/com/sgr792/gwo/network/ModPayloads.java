@@ -15,7 +15,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -38,7 +38,7 @@ public final class ModPayloads {
                 (payload, context) -> context.enqueueWork(() -> {
                     if (context.player() instanceof ServerPlayer player
                             && player.level().getEntity(payload.entityId()) instanceof TrainingDummy target
-                            && !player.isSpectator() && player.mayBuild() && player.canInteractWithEntity(target, 0)
+                            && !player.isSpectator() && player.mayBuild() && player.isWithinEntityInteractionRange(target, 0)
                             && player.hasLineOfSight(target) && player.isHolding(TrainingDummy::blankTag)) {
                         target.configure(new DummySettings(payload.maxHealth()));
                     }
@@ -153,7 +153,7 @@ public final class ModPayloads {
 
     public record ContentRecheckPayload(long generation) implements CustomPacketPayload {
         public static final Type<ContentRecheckPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "content_recheck"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "content_recheck"));
         public static final StreamCodec<ByteBuf, ContentRecheckPayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_LONG, ContentRecheckPayload::generation, ContentRecheckPayload::new);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -161,7 +161,7 @@ public final class ModPayloads {
 
     public record ContentManifestPayload(long generation, String digest) implements CustomPacketPayload {
         public static final Type<ContentManifestPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "content_manifest"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "content_manifest"));
         public static final StreamCodec<ByteBuf, ContentManifestPayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_LONG, ContentManifestPayload::generation,
                 ByteBufCodecs.STRING_UTF8, ContentManifestPayload::digest, ContentManifestPayload::new);
@@ -180,7 +180,7 @@ public final class ModPayloads {
         }
 
         public static final Type<ReloadPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "reload"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "reload"));
         public static final StreamCodec<ByteBuf, ReloadPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.actionId());
@@ -201,7 +201,7 @@ public final class ModPayloads {
         public static final int END = 2;
         public static final int CYCLE = 3;
         public static final Type<PerRoundReloadPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "per_round_reload"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "per_round_reload"));
         public static final StreamCodec<ByteBuf, PerRoundReloadPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.identityId());
@@ -219,7 +219,7 @@ public final class ModPayloads {
 
     public record CycleModePayload(String identityId, long requestId) implements CustomPacketPayload {
         public static final Type<CycleModePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "cycle_mode"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "cycle_mode"));
         public static final StreamCodec<ByteBuf, CycleModePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.identityId());
@@ -236,7 +236,7 @@ public final class ModPayloads {
         }
 
         public static final Type<MeleePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "melee"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "melee"));
         public static final StreamCodec<ByteBuf, MeleePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.actionId());
@@ -252,7 +252,7 @@ public final class ModPayloads {
 
     public record LaserTogglePayload(String identityId, boolean enabled) implements CustomPacketPayload {
         public static final Type<LaserTogglePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "laser_toggle"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "laser_toggle"));
         public static final StreamCodec<ByteBuf, LaserTogglePayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8, LaserTogglePayload::identityId,
                 ByteBufCodecs.BOOL, LaserTogglePayload::enabled,
@@ -262,7 +262,7 @@ public final class ModPayloads {
 
     public record SuperSprintPayload(String identityId, boolean active) implements CustomPacketPayload {
         public static final Type<SuperSprintPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "super_sprint"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "super_sprint"));
         public static final StreamCodec<ByteBuf, SuperSprintPayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8, SuperSprintPayload::identityId,
                 ByteBufCodecs.BOOL, SuperSprintPayload::active,
@@ -273,7 +273,7 @@ public final class ModPayloads {
     public record HybridSightTogglePayload(String identityId, long requestId, boolean enabled)
             implements CustomPacketPayload {
         public static final Type<HybridSightTogglePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "hybrid_sight_toggle"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "hybrid_sight_toggle"));
         public static final StreamCodec<ByteBuf, HybridSightTogglePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.identityId());
@@ -289,7 +289,7 @@ public final class ModPayloads {
                                                    boolean enabled, boolean accepted)
             implements CustomPacketPayload {
         public static final Type<HybridSightToggleResponsePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "hybrid_sight_toggle_response"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "hybrid_sight_toggle_response"));
         public static final StreamCodec<ByteBuf, HybridSightToggleResponsePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.identityId());
@@ -305,7 +305,7 @@ public final class ModPayloads {
     public record TacticalStanceTogglePayload(String identityId, long requestId, boolean enabled)
             implements CustomPacketPayload {
         public static final Type<TacticalStanceTogglePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "tactical_stance_toggle"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "tactical_stance_toggle"));
         public static final StreamCodec<ByteBuf, TacticalStanceTogglePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.identityId());
@@ -321,7 +321,7 @@ public final class ModPayloads {
                                                        boolean enabled, boolean accepted)
             implements CustomPacketPayload {
         public static final Type<TacticalStanceToggleResponsePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "tactical_stance_toggle_response"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "tactical_stance_toggle_response"));
         public static final StreamCodec<ByteBuf, TacticalStanceToggleResponsePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.identityId());
@@ -340,7 +340,7 @@ public final class ModPayloads {
             this(identityId, requestId, fireEventId, direction, endpoint, com.sgr792.gwo.item.WeaponHand.SINGLE);
         }
         public static final Type<FirePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "fire"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "fire"));
         public static final StreamCodec<ByteBuf, FirePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.identityId());
@@ -357,7 +357,7 @@ public final class ModPayloads {
 
     public record FirePreparePayload(String identityId) implements CustomPacketPayload {
         public static final Type<FirePreparePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "fire_prepare"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "fire_prepare"));
         public static final StreamCodec<ByteBuf, FirePreparePayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8, FirePreparePayload::identityId, FirePreparePayload::new);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -369,7 +369,7 @@ public final class ModPayloads {
         }
 
         public static final Type<FireLoopReleasePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "fire_loop_release"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "fire_loop_release"));
         public static final StreamCodec<ByteBuf, FireLoopReleasePayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8, FireLoopReleasePayload::identityId,
                 FireLoopReleasePayload::new);
@@ -379,7 +379,7 @@ public final class ModPayloads {
 
     public record ChargeStatePayload(String identityId, boolean charging) implements CustomPacketPayload {
         public static final Type<ChargeStatePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "charge_state"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "charge_state"));
         public static final StreamCodec<ByteBuf, ChargeStatePayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8, ChargeStatePayload::identityId,
                 ByteBufCodecs.BOOL, ChargeStatePayload::charging,
@@ -389,7 +389,7 @@ public final class ModPayloads {
 
     public record AnimationTaskPayload(String state) implements CustomPacketPayload {
         public static final Type<AnimationTaskPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "animation_task"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "animation_task"));
         public static final StreamCodec<ByteBuf, AnimationTaskPayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8, AnimationTaskPayload::state, AnimationTaskPayload::new);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -438,7 +438,7 @@ public final class ModPayloads {
                     muzzleModifierState, com.sgr792.gwo.item.WeaponHand.SINGLE);
         }
         public static final Type<ThirdPersonShotPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "third_person_shot"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "third_person_shot"));
         public static final StreamCodec<ByteBuf, ThirdPersonShotPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.VAR_INT.encode(buf, payload.entityId());
@@ -493,7 +493,7 @@ public final class ModPayloads {
 
     public record AimStatePayload(String identityId, boolean aiming) implements CustomPacketPayload {
         public static final Type<AimStatePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "aim_state"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "aim_state"));
         public static final StreamCodec<ByteBuf, AimStatePayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8, AimStatePayload::identityId,
                 ByteBufCodecs.BOOL, AimStatePayload::aiming,
@@ -504,7 +504,7 @@ public final class ModPayloads {
     public record ThirdPersonAimPayload(int entityId, String identityId, boolean aiming)
             implements CustomPacketPayload {
         public static final Type<ThirdPersonAimPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "third_person_aim"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "third_person_aim"));
         public static final StreamCodec<ByteBuf, ThirdPersonAimPayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, ThirdPersonAimPayload::entityId,
                 ByteBufCodecs.STRING_UTF8, ThirdPersonAimPayload::identityId,
@@ -516,7 +516,7 @@ public final class ModPayloads {
     public record RemoteFireTailPayload(int entityId, String soundName, float volume,
                                         float pitch, boolean stopOnly) implements CustomPacketPayload {
         public static final Type<RemoteFireTailPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "remote_fire_tail"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "remote_fire_tail"));
         public static final StreamCodec<ByteBuf, RemoteFireTailPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     buf.writeInt(payload.entityId());
@@ -533,7 +533,7 @@ public final class ModPayloads {
     public record DummyReadingPayload(long fireEventId, int targetEntityId, float damage, float healthLost, double distance)
             implements CustomPacketPayload {
         public static final Type<DummyReadingPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "dummy_reading"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "dummy_reading"));
         public static final StreamCodec<ByteBuf, DummyReadingPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, value) -> {
                     buf.writeLong(value.fireEventId());
@@ -549,7 +549,7 @@ public final class ModPayloads {
     public record TargetReadingPayload(long fireEventId, int targetEntityId, float damage, double distance)
             implements CustomPacketPayload {
         public static final Type<TargetReadingPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "target_reading"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "target_reading"));
         public static final StreamCodec<ByteBuf, TargetReadingPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, value) -> { buf.writeLong(value.fireEventId()); buf.writeInt(value.targetEntityId());
                     buf.writeFloat(value.damage()); buf.writeDouble(value.distance()); },
@@ -571,7 +571,7 @@ public final class ModPayloads {
         public static final int KILL = 8;
         public static final int HEADSHOT_KILL = 9;
         public static final Type<HitFeedbackPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "hit_feedback"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "hit_feedback"));
         public static final StreamCodec<ByteBuf, HitFeedbackPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     buf.writeLong(payload.fireEventId());
@@ -612,7 +612,7 @@ public final class ModPayloads {
 
     public record PlaySoundPayload(String identityId, String soundName) implements CustomPacketPayload {
         public static final Type<PlaySoundPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "play_sound"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "play_sound"));
         public static final StreamCodec<FriendlyByteBuf, PlaySoundPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     buf.writeUtf(payload.identityId());
@@ -629,7 +629,7 @@ public final class ModPayloads {
             modules = modules == null ? new ListTag() : modules;
         }
         public static final Type<CommitModuleTreePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "commit_module_tree"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "commit_module_tree"));
         public static final StreamCodec<FriendlyByteBuf, CommitModuleTreePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     buf.writeUtf(payload.identityId());
@@ -650,7 +650,7 @@ public final class ModPayloads {
             message = message == null ? "" : message;
         }
         public static final Type<CommitModuleTreeResponsePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "commit_module_tree_response"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "commit_module_tree_response"));
         public static final StreamCodec<FriendlyByteBuf, CommitModuleTreeResponsePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     buf.writeUtf(payload.identityId());
@@ -673,7 +673,7 @@ public final class ModPayloads {
             ammoId = ammoId == null ? "" : ammoId;
         }
         public static final Type<RefitAmmoPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "refit_ammo"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "refit_ammo"));
         public static final StreamCodec<ByteBuf, RefitAmmoPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.identityId());
@@ -694,7 +694,7 @@ public final class ModPayloads {
             message = message == null ? "" : message;
         }
         public static final Type<RefitAmmoResponsePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "refit_ammo_response"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "refit_ammo_response"));
         public static final StreamCodec<FriendlyByteBuf, RefitAmmoResponsePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     buf.writeUtf(payload.identityId());
@@ -747,7 +747,7 @@ public final class ModPayloads {
         }
 
         public static final Type<GunActionResultPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "gun_action_result"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "gun_action_result"));
         public static final StreamCodec<ByteBuf, GunActionResultPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.action());
@@ -798,7 +798,7 @@ public final class ModPayloads {
         }
 
         public static final Type<ActionStatePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "action_state"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "action_state"));
         public static final StreamCodec<ByteBuf, ActionStatePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, payload.identityId());
@@ -823,7 +823,7 @@ public final class ModPayloads {
                                              int progress, int status, boolean accepted)
             implements CustomPacketPayload {
         public static final Type<ActionStateSnapshotPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "action_state_snapshot"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "action_state_snapshot"));
         public static final StreamCodec<ByteBuf, ActionStateSnapshotPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     ByteBufCodecs.VAR_INT.encode(buf, payload.entityId());
@@ -855,7 +855,7 @@ public final class ModPayloads {
         }
 
         public static final Type<ArmorPlateActionPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "armor_plate_action"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "armor_plate_action"));
         public static final StreamCodec<ByteBuf, ArmorPlateActionPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     buf.writeLong(payload.sequence());
@@ -875,7 +875,7 @@ public final class ModPayloads {
         }
 
         public static final Type<ArmorPlateStatePayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "armor_plate_state"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "armor_plate_state"));
         public static final StreamCodec<ByteBuf, ArmorPlateStatePayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     buf.writeLong(payload.sequence());
@@ -895,7 +895,7 @@ public final class ModPayloads {
      */
     public record EnergyImpactPayload(Vec3 location, int color) implements CustomPacketPayload {
         public static final Type<EnergyImpactPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "energy_impact"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "energy_impact"));
         public static final StreamCodec<ByteBuf, EnergyImpactPayload> STREAM_CODEC = StreamCodec.of(
                 (buf,p) -> { buf.writeDouble(p.location.x); buf.writeDouble(p.location.y);
                     buf.writeDouble(p.location.z); buf.writeInt(p.color); },
@@ -917,7 +917,7 @@ public final class ModPayloads {
         }
 
         public static final Type<BlockImpactPayload> TYPE = new Type<>(
-                ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "block_impact"));
+                Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "block_impact"));
         public static final StreamCodec<ByteBuf, BlockImpactPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> {
                     buf.writeLong(payload.packedBlockPos());
@@ -971,7 +971,7 @@ public final class ModPayloads {
 
     // Protocol 27 carries a scale float before health. Always send 1 and discard it on receipt.
     public record OpenDummySettingsPayload(int entityId, float maxHealth) implements CustomPacketPayload {
-        public static final Type<OpenDummySettingsPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "open_dummy_settings"));
+        public static final Type<OpenDummySettingsPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "open_dummy_settings"));
         public static final StreamCodec<ByteBuf, OpenDummySettingsPayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, OpenDummySettingsPayload::entityId,
                 ByteBufCodecs.FLOAT, payload -> 1.0F,
@@ -980,7 +980,7 @@ public final class ModPayloads {
     }
 
     public record EditDummySettingsPayload(int entityId, float maxHealth) implements CustomPacketPayload {
-        public static final Type<EditDummySettingsPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "edit_dummy_settings"));
+        public static final Type<EditDummySettingsPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "edit_dummy_settings"));
         public static final StreamCodec<ByteBuf, EditDummySettingsPayload> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, EditDummySettingsPayload::entityId,
                 ByteBufCodecs.FLOAT, payload -> 1.0F,
@@ -989,7 +989,7 @@ public final class ModPayloads {
     }
 
     public record WorkbenchCraftPayload(int menuId,int recipe,int batches) implements CustomPacketPayload {
-        public static final Type<WorkbenchCraftPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID,"workbench_craft"));
+        public static final Type<WorkbenchCraftPayload> TYPE=new Type<>(Identifier.fromNamespaceAndPath(GwoMod.MOD_ID,"workbench_craft"));
         public static final StreamCodec<ByteBuf,WorkbenchCraftPayload> STREAM_CODEC=StreamCodec.of((b,p)->{b.writeInt(p.menuId());b.writeInt(p.recipe());b.writeInt(p.batches());},b->new WorkbenchCraftPayload(b.readInt(),b.readInt(),b.readInt()));
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }

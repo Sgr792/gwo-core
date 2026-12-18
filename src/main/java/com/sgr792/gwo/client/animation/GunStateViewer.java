@@ -35,9 +35,9 @@ public final class GunStateViewer {
         CustomData data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
         if (data == lastData && definition == lastDefinition) return lastContext;
         // Ammo acknowledgements replace CustomData without changing the installed module tree.
-        var tag = data.getUnsafe();
-        String root = tag.getString(IGunModule.ROOT_NODE_ID_KEY);
-        ListTag modules = tag.getList(IGunModule.MODULES_KEY, Tag.TAG_COMPOUND);
+        var tag = data.copyTag();
+        String root = tag.getStringOr(IGunModule.ROOT_NODE_ID_KEY, "");
+        ListTag modules = tag.getListOrEmpty(IGunModule.MODULES_KEY);
         if (definition != lastDefinition || !root.equals(lastRoot) || !modules.equals(lastModules)) {
             // Use the regular accessor so older item stacks receive default-module repairs.
             ListTag saved = GunData.modulesTag(stack);
@@ -48,7 +48,7 @@ public final class GunStateViewer {
             lastModules = saved;
             lastDefinition = definition;
             data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
-            lastRoot = data.getUnsafe().getString(IGunModule.ROOT_NODE_ID_KEY);
+            lastRoot = data.copyTag().getStringOr(IGunModule.ROOT_NODE_ID_KEY, "");
         }
         lastData = data;
         return lastContext;

@@ -9,14 +9,14 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public final class GwoJmeModelLoader {
     private static AssetManager assetManager;
 
     private GwoJmeModelLoader() {}
 
-    public static synchronized LoadedModel loadModel(ResourceLocation location) {
+    public static synchronized LoadedModel loadModel(Identifier location) {
         String path = location.getPath().toLowerCase(java.util.Locale.ROOT);
         if (!path.endsWith(".glb") && !path.endsWith(".gltf"))
             throw new IllegalArgumentException("Gun models must use GLB/glTF: " + location);

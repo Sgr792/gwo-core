@@ -5,8 +5,8 @@ import com.sgr792.gwo.client.render.GwoRenderTypes;
 import com.sgr792.gwo.compat.IrisCompat;
 import com.sgr792.gwo.content.GunDefinition;
 import java.util.List;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.util.LightCoordsUtil;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
 
 public final class MuzzleFlashRenderer {
     public static final MuzzleFlashRenderer COMMON = new MuzzleFlashRenderer(
@@ -32,23 +32,23 @@ public final class MuzzleFlashRenderer {
         if (visual.smokePuffTexture() != null) GwoRenderTypes.getMuzzleSmoke(visual.smokePuffTexture());
     }
 
-    public void render(PoseStack.Pose muzzlePose, MultiBufferSource bufferSource, long startTime,
+    public void render(PoseStack.Pose muzzlePose, GwoGeometryBatch bufferSource, long startTime,
                        boolean firstPerson, float scale, float smokeScale) {
         render(muzzlePose, bufferSource, startTime, firstPerson, scale, 1.0F, smokeScale, 0.9F, 1.0F);
     }
 
-    public void render(PoseStack.Pose muzzlePose, MultiBufferSource bufferSource, long startTime,
+    public void render(PoseStack.Pose muzzlePose, GwoGeometryBatch bufferSource, long startTime,
                        boolean firstPerson, float scale, float flameScale, float smokeScale,
                        float flameAlpha, float smokeAlpha) {
         if (IrisCompat.isRenderingShadowPass() || muzzlePose == null) return;
         for (MuzzleEntry entry : entries) {
             if (!entry.enabled || !entry.muzzleFlash().shouldRender(startTime, firstPerson)) continue;
             entry.muzzleFlash().render(muzzlePose, bufferSource, entry.scale() * scale, flameScale, smokeScale,
-                    flameAlpha, smokeAlpha, startTime, firstPerson, LightTexture.FULL_BRIGHT);
+                    flameAlpha, smokeAlpha, startTime, firstPerson, LightCoordsUtil.FULL_BRIGHT);
         }
     }
 
-    public void render(PoseStack.Pose muzzlePose, MultiBufferSource bufferSource, long startTime,
+    public void render(PoseStack.Pose muzzlePose, GwoGeometryBatch bufferSource, long startTime,
                        boolean firstPerson, GunDefinition.MuzzleEffectSettings settings,
                        float flameAlpha, float smokeAlpha) {
         if (IrisCompat.isRenderingShadowPass() || muzzlePose == null) return;
@@ -57,7 +57,7 @@ public final class MuzzleFlashRenderer {
                     startTime, firstPerson, flameAlpha);
             for (MuzzleEntry entry : entries) {
                 if (entry.enabled) entry.muzzleFlash().renderSmoke(muzzlePose, bufferSource,
-                        settings.smokeScale(), smokeAlpha, startTime, firstPerson, LightTexture.FULL_BRIGHT);
+                        settings.smokeScale(), smokeAlpha, startTime, firstPerson, LightCoordsUtil.FULL_BRIGHT);
             }
             return;
         }

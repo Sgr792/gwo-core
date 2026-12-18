@@ -2,7 +2,8 @@ package com.sgr792.gwo.entity.target;
 
 import com.sgr792.gwo.GwoMod;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.*;
 import com.sgr792.gwo.network.ModPayloads;
@@ -72,7 +73,7 @@ public final class TrainingDummy extends PathfinderMob {
         return held.is(Items.NAME_TAG) && !held.has(DataComponents.CUSTOM_NAME);
     }
 
-    @Override public void addAdditionalSaveData(CompoundTag tag) {
+    @Override public void addAdditionalSaveData(ValueOutput tag) {
         super.addAdditionalSaveData(tag);
         if (folding()) {
             tag.putLong("DummyHitTime", entityData.get(HIT_TIME));
@@ -80,11 +81,11 @@ public final class TrainingDummy extends PathfinderMob {
         }
     }
 
-    @Override public void readAdditionalSaveData(CompoundTag tag) {
+    @Override public void readAdditionalSaveData(ValueInput tag) {
         super.readAdditionalSaveData(tag);
         getAttribute(Attributes.SCALE).setBaseValue(1.0);
-        entityData.set(FALL_FORWARD, tag.getBoolean("DummyFallForward"));
-        entityData.set(HIT_TIME, tag.contains("DummyHitTime") ? tag.getLong("DummyHitTime") : -1L);
+        entityData.set(FALL_FORWARD, tag.getBooleanOr("DummyFallForward", false));
+        entityData.set(HIT_TIME, tag.getLongOr("DummyHitTime", -1L));
     }
 
     public boolean folding() { return entityData.get(HIT_TIME) >= 0; }
@@ -107,7 +108,7 @@ public final class TrainingDummy extends PathfinderMob {
 
     @Override public void tick() {
         super.tick();
-        if (!level().isClientSide && folding()
+        if (!level().isClientSide() && folding()
                 && level().getGameTime() - entityData.get(HIT_TIME) >= TrainingTargetModel.CYCLE_SECONDS * 20) {
             setHealth(getMaxHealth());
             entityData.set(HIT_TIME, -1L);
@@ -123,14 +124,14 @@ public final class TrainingDummy extends PathfinderMob {
         if (HIT_TIME.equals(key)) setBoundingBox(makeBoundingBox());
     }
 
-    @Override protected AABB makeBoundingBox() {
-        AABB full = super.makeBoundingBox();
+    @Override protected AABB makeBoundingBox(Vec3 position) {
+        AABB full = super.makeBoundingBox(position);
         return !folding() ? full : new AABB(full.minX, full.minY, full.minZ, full.maxX,
                 full.minY + .36 * getScale(), full.maxZ);
     }
 
-    @Override public AABB getBoundingBoxForCulling() {
-        return super.getBoundingBoxForCulling().inflate(2.1 * getScale(), 2.1 * getScale(), 2.1 * getScale());
+    public AABB getBoundingBoxForCulling() {
+        return getBoundingBox().inflate(2.1 * getScale(), 2.1 * getScale(), 2.1 * getScale());
     }
 
     public Optional<Vec3> clipPlate(Vec3 start, Vec3 end, double inflation) {
@@ -193,22 +194,22 @@ public final class TrainingDummy extends PathfinderMob {
     @Override protected void pushEntities() {}
     @Override public boolean canBeLeashed() { return false; }
 
-    @Override public boolean hurt(DamageSource source, float amount) {
+    @Override public boolean hurtServer(net.minecraft.server.level.ServerLevel server, DamageSource source, float amount) {
         if (folding()) {
             if (!source.is(DamageTypes.GENERIC_KILL) && !source.is(DamageTypes.FELL_OUT_OF_WORLD)) return false;
             setHealth(getMaxHealth());
             entityData.set(HIT_TIME, -1L);
         }
         healthLost = 0;
-        invulnerableTime = 0;
-        return super.hurt(source, amount);
+        setInvulnerableTime(0);
+        return super.hurtServer(server, source, amount);
     }
 
-    @Override protected void actuallyHurt(DamageSource source, float amount) {
+    @Override protected void actuallyHurt(net.minecraft.server.level.ServerLevel server, DamageSource source, float amount) {
         float before = getHealth();
-        super.actuallyHurt(source, amount);
+        super.actuallyHurt(server, source, amount);
         healthLost = Math.max(0, before - getHealth());
-        if (healthLost > 0 && getHealth() <= 0 && !level().isClientSide
+        if (healthLost > 0 && getHealth() <= 0 && !level().isClientSide()
                 && !source.is(DamageTypes.GENERIC_KILL) && !source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
             tip(source);
         }
@@ -219,7 +220,7 @@ public final class TrainingDummy extends PathfinderMob {
     @Override public void remove(RemovalReason reason) {
         var cart = getVehicle() instanceof StrawTargetCart straw ? straw : null;
         super.remove(reason);
-        if (reason.shouldDestroy() && cart != null && !cart.isRemoved() && !level().isClientSide) cart.discard();
+        if (reason.shouldDestroy() && cart != null && !cart.isRemoved() && !level().isClientSide()) cart.discard();
     }
 
     @Override public ItemStack getPickResult() {
@@ -229,23 +230,27 @@ public final class TrainingDummy extends PathfinderMob {
         return stack;
     }
 
-    @Override public InteractionResult interactAt(Player player, Vec3 hit, InteractionHand hand) {
+    @Override public InteractionResult interact(Player player, InteractionHand hand, Vec3 hit) {
+        return interactAt(player, hit, hand);
+    }
+
+    public InteractionResult interactAt(Player player, Vec3 hit, InteractionHand hand) {
         if (player.isSpectator() || !player.mayBuild() || isRemoved()) return InteractionResult.PASS;
         ItemStack held = player.getItemInHand(hand);
         if (held.is(Items.NAME_TAG)) {
             if (!blankTag(held)) {
-                if (!level().isClientSide) player.displayClientMessage(Component.translatable("item.gwo.training_dummy.settings"), true);
-                return InteractionResult.sidedSuccess(level().isClientSide);
+                if (!level().isClientSide()) player.sendOverlayMessage(Component.translatable("item.gwo.training_dummy.settings"));
+                return level().isClientSide() ? InteractionResult.SUCCESS : InteractionResult.CONSUME;
             }
             if (player instanceof ServerPlayer serverPlayer) {
                 var current = settings();
                 PacketDistributor.sendToPlayer(serverPlayer, new ModPayloads.OpenDummySettingsPayload(
                         getId(), current.maxHealth()));
             }
-            return InteractionResult.sidedSuccess(level().isClientSide);
+            return level().isClientSide() ? InteractionResult.SUCCESS : InteractionResult.CONSUME;
         }
         if (held.isEmpty() && player.isShiftKeyDown()) {
-            if (!level().isClientSide) {
+            if (!level().isClientSide()) {
                 for (EquipmentSlot slot : EquipmentSlot.values()) {
                     var equipped = getItemBySlot(slot);
                     if (equipped.isEmpty()) continue;
@@ -255,11 +260,12 @@ public final class TrainingDummy extends PathfinderMob {
                 giveBack(player, getPickResult());
                 discard();
             }
-            return InteractionResult.sidedSuccess(level().isClientSide);
+            return level().isClientSide() ? InteractionResult.SUCCESS : InteractionResult.CONSUME;
         }
         EquipmentSlot slot;
-        if (held.getItem() instanceof ArmorItem armor && armor.getEquipmentSlot() != EquipmentSlot.BODY) {
-            slot = armor.getEquipmentSlot();
+        var armor = held.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
+        if (armor != null && armor.slot().getType() == EquipmentSlot.Type.HUMANOID_ARMOR) {
+            slot = armor.slot();
         } else if (held.isEmpty()) {
             double y = hit.y / getScale();
             slot = y >= 1.60 ? EquipmentSlot.HEAD : y >= 1.0 ? EquipmentSlot.CHEST
@@ -270,7 +276,7 @@ public final class TrainingDummy extends PathfinderMob {
         if (folding()) return InteractionResult.PASS;
         var old = getItemBySlot(slot);
         if (old.isEmpty() && held.isEmpty()) return InteractionResult.PASS;
-        if (!level().isClientSide) {
+        if (!level().isClientSide()) {
             var replacement = held.copyWithCount(1);
             held.consume(1, player);
             setItemSlot(slot, replacement);
@@ -279,10 +285,10 @@ public final class TrainingDummy extends PathfinderMob {
                 else giveBack(player, old);
             }
         }
-        return InteractionResult.sidedSuccess(level().isClientSide);
+        return level().isClientSide() ? InteractionResult.SUCCESS : InteractionResult.CONSUME;
     }
 
     private static void giveBack(Player player, ItemStack stack) {
-        if (!player.addItem(stack)) player.drop(stack, false);
+        if (!player.addItem(stack)) player.drop(stack, false, net.minecraft.util.Prediction.SERVER_ONLY);
     }
 }

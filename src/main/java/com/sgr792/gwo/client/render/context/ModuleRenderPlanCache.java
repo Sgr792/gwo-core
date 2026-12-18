@@ -7,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public final class ModuleRenderPlanCache {
     private static final int MAX_ENTRIES = 64;
@@ -27,14 +27,14 @@ public final class ModuleRenderPlanCache {
 
     public static ModuleRenderPlan get(GunDefinition definition,
                                        ClientModuleTreeCache.Snapshot snapshot,
-                                       ResourceLocation fallbackTexture) {
+                                       Identifier fallbackTexture) {
         return get(definition, snapshot, fallbackTexture, GltfModelCache::get);
     }
 
     static ModuleRenderPlan get(GunDefinition definition,
                                 ClientModuleTreeCache.Snapshot snapshot,
-                                ResourceLocation fallbackTexture,
-                                Function<ResourceLocation, GltfModelCache.BakedGltfModel> modelResolver) {
+                                Identifier fallbackTexture,
+                                Function<Identifier, GltfModelCache.BakedGltfModel> modelResolver) {
         if (snapshot == null || snapshot.units().isEmpty()) {
             return ModuleRenderPlan.EMPTY;
         }
@@ -60,7 +60,7 @@ public final class ModuleRenderPlanCache {
     private record Entry(ModuleRenderPlan plan) {
     }
 
-    private record Key(GunDefinition definition, String snapshotSignature, ResourceLocation fallbackTexture) {
+    private record Key(GunDefinition definition, String snapshotSignature, Identifier fallbackTexture) {
         private Key {
             Objects.requireNonNull(definition, "definition");
             snapshotSignature = snapshotSignature == null ? "" : snapshotSignature;

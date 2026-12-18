@@ -7,8 +7,8 @@ import com.sgr792.gwo.client.animation.GunAnimationCache;
 import com.sgr792.gwo.client.jme.JmeBonePoseSampler;
 import com.sgr792.gwo.client.runtime.ClientModuleTreeCache;
 import com.sgr792.gwo.content.GunDefinition;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.resources.ResourceLocation;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import java.util.Map;
@@ -21,7 +21,7 @@ public record GunRenderContext(
         AnimationPose pose,
         GunAnimationCache.AnimationSet animationSet,
         JmeBonePoseSampler poseSampler,
-        ResourceLocation texture,
+        Identifier texture,
         GunRenderStatusCache statusCache,
         GunRenderObject renderObject,
         GunVisualState visualState,
@@ -31,7 +31,7 @@ public record GunRenderContext(
         ClientModuleTreeCache.Snapshot moduleSnapshot,
         ModuleRenderPlan moduleRenderPlan,
         PoseStack poseStack,
-        MultiBufferSource buffers,
+        GwoGeometryBatch buffers,
         int packedLight,
         int packedOverlay,
         float partialTick,
@@ -44,7 +44,7 @@ public record GunRenderContext(
             AnimationPose pose,
             GunAnimationCache.AnimationSet animationSet,
             JmeBonePoseSampler poseSampler,
-            ResourceLocation texture,
+            Identifier texture,
             GunRenderStatusCache statusCache,
             GunRenderObject renderObject,
             GunVisualState visualState,
@@ -54,7 +54,7 @@ public record GunRenderContext(
             ClientModuleTreeCache.Snapshot moduleSnapshot,
             ModuleRenderPlan moduleRenderPlan,
             PoseStack poseStack,
-            MultiBufferSource buffers,
+            GwoGeometryBatch buffers,
             int packedLight,
             int packedOverlay,
             float partialTick) {

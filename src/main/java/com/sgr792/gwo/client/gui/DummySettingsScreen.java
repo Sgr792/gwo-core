@@ -2,14 +2,13 @@ package com.sgr792.gwo.client.gui;
 
 import com.sgr792.gwo.entity.target.DummySettings;
 import com.sgr792.gwo.network.ModPayloads;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.network.PacketDistributor;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 public final class DummySettingsScreen extends Screen {
     private static final Component HEALTH = Component.translatable("screen.gwo.training_dummy.health");
@@ -53,22 +52,25 @@ public final class DummySettingsScreen extends Screen {
     private void submit() {
         var settings = parsed();
         if (!settings.valid()) return;
-        PacketDistributor.sendToServer(new ModPayloads.EditDummySettingsPayload(entityId, settings.maxHealth()));
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ModPayloads.EditDummySettingsPayload(entityId, settings.maxHealth()));
         onClose();
     }
 
-    @Override public boolean keyPressed(int key, int scan, int modifiers) {
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int key = event.key();
+        if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
             if (getFocused() instanceof EditBox) { submit(); return true; }
         }
-        return super.keyPressed(key, scan, modifiers);
+        return super.keyPressed(event);
     }
 
-    @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
-        super.render(graphics, mouseX, mouseY, partial);
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
+        float partial = graphics.partialTicks();
+        super.extractRenderState(graphics);
         int top = height / 2 - 24;
-        graphics.drawCenteredString(font, title, width / 2, top - 22, 0xffffff);
-        graphics.drawString(font, HEALTH, width / 2 - 100, top, 0xffffff);
+        graphics.centeredText(font, title, width / 2, top - 22, 0xffffff);
+        graphics.text(font, HEALTH, width / 2 - 100, top, 0xffffff);
     }
 
     @Override public boolean isPauseScreen() { return false; }

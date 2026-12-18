@@ -6,9 +6,8 @@ import com.sgr792.gwo.client.animation.GunAnimationSetCache;
 import com.sgr792.gwo.client.jme.JmeBonePoseSampler;
 import com.sgr792.gwo.client.runtime.ClientModuleTreeCache;
 import com.sgr792.gwo.content.GunDefinition;
-import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -64,11 +63,11 @@ public final class StaticGunDisplay {
     }
 
     private static final class Assembly {
-        private final Set<ResourceLocation> meshes = new LinkedHashSet<>();
+        private final Set<Identifier> meshes = new LinkedHashSet<>();
         private final CompletableFuture<Void> textures;
         private boolean complete;
         Assembly(GunDefinition gun, ClientModuleTreeCache.Snapshot snapshot) {
-            Set<ResourceLocation> images = new LinkedHashSet<>();
+            Set<Identifier> images = new LinkedHashSet<>();
             images.add(gun.gltfTexture());
             for (var unit : snapshot.units()) {
                 var part = gun.moduleTree().modules().get(unit.moduleId());
@@ -78,7 +77,8 @@ public final class StaticGunDisplay {
             }
             images.remove(null);
             var manager = Minecraft.getInstance().getTextureManager();
-            textures = CompletableFuture.allOf(images.stream().map(id -> manager.preload(id, Util.backgroundExecutor()))
+            textures = CompletableFuture.allOf(images.stream().map(id -> CompletableFuture.runAsync(
+                    () -> manager.getTexture(id), Minecraft.getInstance()))
                     .toArray(CompletableFuture<?>[]::new));
         }
         boolean ready() {

@@ -22,7 +22,7 @@ public final class TargetBlockEntity extends BlockEntity {
     public double angle(float partial) { return TrainingTargetModel.INSTANCE.angle(elapsed(partial)); }
 
     public boolean bulletHit(BlockHitResult hit) {
-        if (level == null || level.isClientSide || hitTime >= 0) return false;
+        if (level == null || level.isClientSide() || hitTime >= 0) return false;
         long now = level.getGameTime();
         boolean front = !hit.isInside() && hit.getDirection() == getBlockState().getValue(TargetBlock.FACING).getOpposite()
                 && hit.getLocation().y >= worldPosition.getY() + TargetBlock.PLATE_BOTTOM / 16.0;
@@ -68,24 +68,29 @@ public final class TargetBlockEntity extends BlockEntity {
         }
     }
 
-    @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    @Override public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (legacyExtensions && level instanceof net.minecraft.server.level.ServerLevel server)
+            TargetBlock.retireLegacyExtensions(server, pos, state, false);
+    }
+
+    @Override protected void saveAdditional(net.minecraft.world.level.storage.ValueOutput tag) {
+        super.saveAdditional(tag);
         tag.putLong("HitTime", hitTime);
         tag.putBoolean("SimpleTargetShape", !legacyExtensions);
     }
 
-    @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        hitTime = tag.contains("HitTime") ? tag.getLong("HitTime") : -1;
-        legacyExtensions = !tag.getBoolean("SimpleTargetShape");
+    @Override protected void loadAdditional(net.minecraft.world.level.storage.ValueInput tag) {
+        super.loadAdditional(tag);
+        hitTime = tag.getLongOr("HitTime", -1L);
+        legacyExtensions = !tag.getBooleanOr("SimpleTargetShape", false);
     }
 
-    @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+    @Override public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
         var tag = new CompoundTag();
         tag.putLong("HitTime", hitTime);
         return tag;
     }
 
     @Override public ClientboundBlockEntityDataPacket getUpdatePacket() { return ClientboundBlockEntityDataPacket.create(this); }
-    @Override public void onDataPacket(net.minecraft.network.Connection connection, ClientboundBlockEntityDataPacket packet, HolderLookup.Provider registries) { handleUpdateTag(packet.getTag(), registries); }
+    @Override public void onDataPacket(net.minecraft.network.Connection connection, net.minecraft.world.level.storage.ValueInput input) { handleUpdateTag(input); }
 }

@@ -69,7 +69,7 @@ public final class CharmPhysicsManager {
         if (channel != Channel.FIRST_PERSON && owner == null) return Sample.EMPTY;
         if (owner != null && channel != Channel.FIRST_PERSON) {
             double maximum = settings.maxRenderDistance();
-            if (minecraft.gameRenderer.getMainCamera().getPosition().distanceToSqr(owner.position())
+            if (minecraft.gameRenderer.mainCamera().position().distanceToSqr(owner.position())
                     > maximum * maximum) return Sample.EMPTY;
         }
 
@@ -171,7 +171,7 @@ public final class CharmPhysicsManager {
     private static int constraintIterations(CharmPhysicsSettings settings, LivingEntity owner) {
         if (owner == null) return settings.constraintIterations();
         Minecraft minecraft = Minecraft.getInstance();
-        double distanceSquared = minecraft.gameRenderer.getMainCamera().getPosition().distanceToSqr(owner.position());
+        double distanceSquared = minecraft.gameRenderer.mainCamera().position().distanceToSqr(owner.position());
         return distanceSquared > 16.0D * 16.0D
                 ? Math.min(2, settings.constraintIterations()) : settings.constraintIterations();
     }
@@ -182,7 +182,7 @@ public final class CharmPhysicsManager {
             return new Matrix4f(context.poseStack().last().pose()).mul(graphPose);
         }
         if (owner == null) return null;
-        float partial = Mth.clamp(context.partialTick(), 0.0F, 1.0F);
+        float partial = Math.clamp(context.partialTick(), 0.0F, 1.0F);
         float x = (float) Mth.lerp(partial, owner.xo, owner.getX());
         float y = (float) Mth.lerp(partial, owner.yo, owner.getY());
         float z = (float) Mth.lerp(partial, owner.zo, owner.getZ());

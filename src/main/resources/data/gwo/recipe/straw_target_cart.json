@@ -2,12 +2,8 @@
   "type": "gwo:straw_target_cart",
   "category": "misc",
   "ingredients": [
-    {
-      "item": "gwo:training_dummy"
-    },
-    {
-      "item": "minecraft:minecart"
-    }
+    "gwo:training_dummy",
+    "minecraft:minecart"
   ],
   "result": {
     "id": "gwo:straw_target_cart",

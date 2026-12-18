@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Shared JSON accessors for definition parsers that reject out-of-range values. */
 final class GunJsonValues {
@@ -16,16 +16,16 @@ final class GunJsonValues {
         return json.has(key) && json.get(key).isJsonObject() ? json.getAsJsonObject(key) : new JsonObject();
     }
 
-    static ResourceLocation resource(JsonObject json, String key) {
-        return json.has(key) ? ResourceLocation.tryParse(json.get(key).getAsString()) : null;
+    static Identifier resource(JsonObject json, String key) {
+        return json.has(key) ? Identifier.tryParse(json.get(key).getAsString()) : null;
     }
 
-    static List<ResourceLocation> resourceList(JsonObject json, String key) {
+    static List<Identifier> resourceList(JsonObject json, String key) {
         if (!json.has(key) || !json.get(key).isJsonArray()) return List.of();
-        List<ResourceLocation> resources = new ArrayList<>();
+        List<Identifier> resources = new ArrayList<>();
         json.getAsJsonArray(key).forEach(element -> {
             String value = element.getAsString();
-            ResourceLocation resource = ResourceLocation.tryParse(value);
+            Identifier resource = Identifier.tryParse(value);
             if (resource == null) {
                 throw new IllegalArgumentException(key + " contains invalid resource location " + value);
             }

@@ -39,7 +39,7 @@ public final class ThirdPersonAnimationLod {
         }
         Minecraft minecraft = Minecraft.getInstance();
         boolean local = owner == minecraft.player;
-        double distanceSquared = minecraft.gameRenderer.getMainCamera().getPosition()
+        double distanceSquared = minecraft.gameRenderer.mainCamera().position()
                 .distanceToSqr(owner.position());
         int interval = cadenceTicks(distanceSquared, local || priority);
         OwnerGunKey key = new OwnerGunKey(owner.getUUID(), gunIdentity);

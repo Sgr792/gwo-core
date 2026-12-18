@@ -7,7 +7,7 @@ import com.sgr792.gwo.client.render.context.RenderGraphMarkerResolver;
 import com.sgr792.gwo.client.runtime.ClientModuleTreeCache;
 import com.sgr792.gwo.content.GunDefinition;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -297,11 +297,11 @@ public final class MuzzleEffectResolver {
                 base.flameLod());
     }
 
-    private static ResourceLocation resourceState(Map<String, String> states, String key,
-                                                  ResourceLocation fallback) {
+    private static Identifier resourceState(Map<String, String> states, String key,
+                                                  Identifier fallback) {
         String value = states.get(key);
         if (value == null || value.isBlank()) return fallback;
-        ResourceLocation parsed = ResourceLocation.tryParse(value);
+        Identifier parsed = Identifier.tryParse(value);
         return parsed == null ? fallback : parsed;
     }
 

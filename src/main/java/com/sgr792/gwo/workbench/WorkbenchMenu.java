@@ -65,7 +65,7 @@ public final class WorkbenchMenu extends AbstractContainerMenu {
         this.results = results;
         this.data = data;
         addSlot(
-                new Slot(output, 0, 252, 125) {
+                new Slot(output, 0, 252, 125, Slot.Section.RESULT) {
                     @Override
                     public boolean mayPlace(ItemStack s) {
                         return false;
@@ -73,8 +73,8 @@ public final class WorkbenchMenu extends AbstractContainerMenu {
                 });
         for (int row = 0; row < 3; row++)
             for (int col = 0; col < 9; col++)
-                addSlot(new Slot(inv, col + row * 9 + 9, 70 + col * 18, 150 + row * 18));
-        for (int col = 0; col < 9; col++) addSlot(new Slot(inv, col, 70 + col * 18, 208));
+                addSlot(new Slot(inv, col + row * 9 + 9, 70 + col * 18, 150 + row * 18, Slot.Section.INVENTORY));
+        for (int col = 0; col < 9; col++) addSlot(new Slot(inv, col, 70 + col * 18, 208, Slot.Section.HOTBAR));
         addDataSlots(data);
     }
 
@@ -85,13 +85,13 @@ public final class WorkbenchMenu extends AbstractContainerMenu {
             int y = i == 0 ? outputY : inventoryY + (i <= 27 ? (i - 1) / 9 * 18 : 58);
             Slot next =
                     i == 0
-                            ? new Slot(old.container, old.getContainerSlot(), x, y) {
+                            ? new Slot(old.container, old.getContainerSlot(), x, y, old.getSection()) {
                                 @Override
                                 public boolean mayPlace(ItemStack s) {
                                     return false;
                                 }
                             }
-                            : new Slot(old.container, old.getContainerSlot(), x, y);
+                            : new Slot(old.container, old.getContainerSlot(), x, y, old.getSection());
             next.index = i;
             slots.set(i, next);
         }

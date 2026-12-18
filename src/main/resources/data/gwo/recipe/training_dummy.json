@@ -2,12 +2,8 @@
   "type": "minecraft:crafting_shapeless",
   "category": "misc",
   "ingredients": [
-    {
-      "item": "minecraft:armor_stand"
-    },
-    {
-      "item": "minecraft:target"
-    }
+    "minecraft:armor_stand",
+    "minecraft:target"
   ],
   "result": {
     "id": "gwo:training_dummy",

@@ -10,7 +10,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -24,8 +24,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 /** Server-authoritative validation and movement bonus for held-key super sprint. */
 @EventBusSubscriber(modid = GwoMod.MOD_ID)
 public final class ServerSuperSprintSystem {
-    static final ResourceLocation SPEED_MODIFIER_ID =
-            ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "super_sprint_speed");
+    static final Identifier SPEED_MODIFIER_ID =
+            Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "super_sprint_speed");
     static final double SPEED_BONUS = 0.02D;
     private static final Map<UUID, String> ACTIVE = new HashMap<>();
 
@@ -86,7 +86,7 @@ public final class ServerSuperSprintSystem {
         if (player == null || identityId == null || identityId.isBlank()
                 || !player.isAlive() || player.isSpectator() || !player.isSprinting()
                 || player.getAbilities().flying || player.isCrouching()
-                || player.isInWaterOrBubble() || player.isFallFlying() || player.isPassenger()) {
+                || player.isInWater() || player.isFallFlying() || player.isPassenger()) {
             return false;
         }
         ItemStack gun = player.getMainHandItem();

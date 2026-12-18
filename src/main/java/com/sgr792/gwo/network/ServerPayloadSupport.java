@@ -6,7 +6,7 @@ import com.sgr792.gwo.content.ContentManifest;
 import com.sgr792.gwo.runtime.MechanicalWeaponSnapshot;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import java.util.HashSet;
@@ -56,7 +56,7 @@ final class ServerPayloadSupport {
                         player.getUUID(), result, ContentVerification.logDigest(payload.digest()),
                         ContentVerification.logDigest(serverDigest));
                 String key = ContentVerification.failureTranslationKey(result, serverDigest, payload.digest(),
-                        player.server.isDedicatedServer());
+                        player.level().getServer().isDedicatedServer());
                 player.connection.disconnect(Component.translatable(key));
                 return;
             }
@@ -114,8 +114,8 @@ final class ServerPayloadSupport {
         int capacity = gun == null || gun.isEmpty() ? 0 : GunData.capacity(gun);
         int mode = gun == null || gun.isEmpty() ? 0 : GunData.mode(gun).ordinal();
         int modifyId = gun == null || gun.isEmpty() ? 0 : GunData.modifyId(gun);
-        ResourceLocation loadedAmmoId = gun == null || gun.isEmpty() ? null : GunData.loadedAmmoType(gun);
-        ResourceLocation selectedAmmoId = gun == null || gun.isEmpty() ? null : GunData.selectedAmmoType(gun);
+        Identifier loadedAmmoId = gun == null || gun.isEmpty() ? null : GunData.loadedAmmoType(gun);
+        Identifier selectedAmmoId = gun == null || gun.isEmpty() ? null : GunData.selectedAmmoType(gun);
         boolean chamberLoaded = gun != null && !gun.isEmpty() && GunData.chamberLoaded(gun);
         boolean cycleRequired = gun != null && !gun.isEmpty() && GunData.cycleRequired(gun);
         long cycleReadyRemainingMs = gun == null || gun.isEmpty() ? 0L

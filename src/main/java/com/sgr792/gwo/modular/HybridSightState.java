@@ -62,8 +62,8 @@ public final class HybridSightState {
         Channel next = channel == null ? Channel.HOLO : channel;
         CompoundTag states = GunData.statesTag(stack);
         String nodeId = active.unit().nodeId();
-        CompoundTag node = states.contains(nodeId, Tag.TAG_COMPOUND)
-                ? states.getCompound(nodeId) : new CompoundTag();
+        CompoundTag node = (states.get(nodeId) instanceof net.minecraft.nbt.CompoundTag)
+                ? states.getCompoundOrEmpty(nodeId) : new CompoundTag();
         Channel previous = activeChannel(stack, active);
         if (previous == next) return false;
         node.putString(ACTIVE_CHANNEL_STATE, next.id());

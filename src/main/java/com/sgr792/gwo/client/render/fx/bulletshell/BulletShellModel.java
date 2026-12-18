@@ -1,5 +1,7 @@
 package com.sgr792.gwo.client.render.fx.bulletshell;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.sgr792.gwo.client.render.gpu.GltfCpuTriangleRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.sgr792.gwo.client.GltfModelCache;
@@ -11,20 +13,20 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
 import com.sgr792.gwo.client.model.bone.BoneMeshModel;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 
 public final class BulletShellModel {
     private static final int MAX_INSTANCES = 20;
     private static final Matrix4f IDENTITY = new Matrix4f();
     private static final BufferedGltfModelRenderer.BoneNameVisibility ALL_VISIBLE = ignored -> true;
-    private static final Map<ResourceLocation, BulletShellModel> CACHE = new HashMap<>();
+    private static final Map<Identifier, BulletShellModel> CACHE = new HashMap<>();
     private static final Map<PartKey, BulletShellModel> PART_CACHE = new HashMap<>();
 
-    private final ResourceLocation modelId;
+    private final Identifier modelId;
     private final GltfModelCache.BakedGltfModel model;
     private final BoneMeshModel part;
     private final String nativePartBone;
@@ -34,11 +36,11 @@ public final class BulletShellModel {
     private final BufferedGltfModelRenderer.BoneNameMatrixProvider nodeMatrixProvider = this::nodeMatrix;
     private int instanceCount;
 
-    private BulletShellModel(ResourceLocation modelId) {
+    private BulletShellModel(Identifier modelId) {
         this(modelId, null);
     }
 
-    private BulletShellModel(ResourceLocation modelId, String sourceBone) {
+    private BulletShellModel(Identifier modelId, String sourceBone) {
         this.modelId = modelId;
         this.model = GltfModelCache.get(modelId);
         var bone = sourceBone == null || model == null || model.boneMeshModel() == null
@@ -52,7 +54,7 @@ public final class BulletShellModel {
         }
     }
 
-    public static BulletShellModel get(ResourceLocation modelId) {
+    public static BulletShellModel get(Identifier modelId) {
         if (modelId == null) return null;
         return CACHE.computeIfAbsent(modelId, BulletShellModel::new);
     }
@@ -62,15 +64,15 @@ public final class BulletShellModel {
         PART_CACHE.clear();
     }
 
-    public static BulletShellModel get(ResourceLocation modelId, String sourceBone) {
+    public static BulletShellModel get(Identifier modelId, String sourceBone) {
         if (modelId == null || sourceBone == null || sourceBone.isBlank()) return null;
         return PART_CACHE.computeIfAbsent(new PartKey(modelId, sourceBone),
                 key -> new BulletShellModel(key.model(), key.bone()));
     }
 
-    private record PartKey(ResourceLocation model, String bone) {}
+    private record PartKey(Identifier model, String bone) {}
 
-    public ResourceLocation modelId() {
+    public Identifier modelId() {
         return modelId;
     }
 
@@ -88,7 +90,7 @@ public final class BulletShellModel {
         instanceCount++;
     }
 
-    public void renderInstances(MultiBufferSource buffers, int packedLight) {
+    public void renderInstances(GwoGeometryBatch buffers, int packedLight) {
         if (instanceCount == 0) return;
         try {
             if (instanceCount > 1 && !model.hasNativePose() && DirectRendererGuard.active() && sameMaterial()) {
@@ -115,7 +117,7 @@ public final class BulletShellModel {
         return true;
     }
 
-    private void render(Matrix4f poseMatrix, MultiBufferSource buffers, GltfRenderMaterial material, int packedLight) {
+    private void render(Matrix4f poseMatrix, GwoGeometryBatch buffers, GltfRenderMaterial material, int packedLight) {
         if (!valid() || material == null || material.diffuse() == null) return;
         if (part != null) {
             renderPart(poseMatrix, buffers, material, packedLight);
@@ -150,7 +152,7 @@ public final class BulletShellModel {
                 }
             }
         }
-        var consumer = buffers.getBuffer(RenderType.entityCutoutNoCull(material.diffuse()));
+        var consumer = buffers.getBuffer(RenderTypes.entityCutout(material.diffuse()));
         fallbackPose.last().pose().set(poseMatrix);
         PoseStack.Pose pose = fallbackPose.last();
         for (GltfModelCache.Triangle triangle : model.triangles()) {
@@ -165,14 +167,14 @@ public final class BulletShellModel {
         return info == null ? IDENTITY : info.globalTransform();
     }
 
-    private void renderPart(Matrix4f poseMatrix, MultiBufferSource buffers,
+    private void renderPart(Matrix4f poseMatrix, GwoGeometryBatch buffers,
                             GltfRenderMaterial material, int packedLight) {
         if (DirectRendererGuard.active() && GwoFirstPersonDirectRenderer.renderDetachedModel(
                 this, part, material, poseMatrix, ignored -> IDENTITY, packedLight)) return;
         if (!DirectRendererGuard.active() && BufferedGltfModelRenderer.renderBoneMeshModel(
                 this, part, material, poseMatrix, packedLight, ignored -> IDENTITY,
-                (bone, mesh) -> true, RenderType.entityCutoutNoCull(material.diffuse()))) return;
-        var consumer = buffers.getBuffer(RenderType.entityCutoutNoCull(material.diffuse()));
+                (bone, mesh) -> true, RenderTypes.entityCutout(material.diffuse()))) return;
+        var consumer = buffers.getBuffer(RenderTypes.entityCutout(material.diffuse()));
         fallbackPose.last().pose().set(poseMatrix);
         poseMatrix.normal(fallbackPose.last().normal());
         for (var segment : part.renderableSegments()) {

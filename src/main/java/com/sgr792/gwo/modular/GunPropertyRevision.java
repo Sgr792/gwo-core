@@ -19,7 +19,7 @@ public final class GunPropertyRevision {
         if (cached != null) return cached;
         var base = GunProperties.fromDefinition(definition).toTag();
         StringBuilder text = new StringBuilder();
-        base.getAllKeys().stream().sorted().forEach(k -> text.append(k).append('=').append(base.get(k)).append(';'));
+        base.keySet().stream().sorted().forEach(k -> text.append(k).append('=').append(base.get(k)).append(';'));
         var ballistics = definition.ballistics();
         text.append('|').append(definition.range()).append('|').append(ballistics.muzzleVelocity())
                 .append('|').append(ballistics.gravity()).append('|').append(ballistics.drag())

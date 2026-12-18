@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.Screen;
@@ -88,7 +88,7 @@ public final class GwoResourceStatusScreen extends Screen {
     }
 
     private void observeReloadOverlay() {
-        if (reloadRequest.observeLoadingOverlay(minecraft.getOverlay() instanceof LoadingOverlay)) {
+        if (reloadRequest.observeLoadingOverlay(minecraft.gui.overlay() instanceof LoadingOverlay)) {
             result = Component.translatable("resources.gwo.reload_unconfirmed");
             refresh();
         }
@@ -96,7 +96,7 @@ public final class GwoResourceStatusScreen extends Screen {
 
     private void refresh() {
         if (list == null) return;
-        double scroll = list.getScrollAmount();
+        double scroll = list.scrollAmount();
         list.replace(lines());
         list.setScrollAmount(scroll);
         retry.active = !reloadRequest.busy() && GwoRenderWarmup.statuses().stream()
@@ -152,13 +152,14 @@ public final class GwoResourceStatusScreen extends Screen {
         return String.format(Locale.ROOT, "%.1f", bytes / 1048576.0);
     }
 
-    @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
-        super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
+        float partialTick = graphics.partialTicks();
+        super.extractRenderState(graphics);
+        graphics.centeredText(font, title, width / 2, 12, 0xFFFFFF);
     }
 
-    @Override public void onClose() { minecraft.setScreen(parent); }
+    @Override public void onClose() { minecraft.gui.setScreen(parent); }
 
     private final class StatusList extends ObjectSelectionList<StatusRow> {
         StatusList() {
@@ -180,9 +181,8 @@ public final class GwoResourceStatusScreen extends Screen {
         private final FormattedCharSequence line;
         StatusRow(Component narration, FormattedCharSequence line) { this.narration = narration; this.line = line; }
         @Override public Component getNarration() { return narration; }
-        @Override public void render(GuiGraphics graphics, int index, int top, int left, int rowWidth, int rowHeight,
-                int mouseX, int mouseY, boolean hovering, float partialTick) {
-            graphics.drawString(font, line, left + 4, top + 3, 0xFFFFFF);
+        @Override public void extractContent(GuiGraphicsExtractor graphics, boolean hovering) {
+            graphics.text(font, line, getContentX() + 4, getContentY() + 3, 0xFFFFFFFF);
         }
     }
 }

@@ -1,6 +1,5 @@
 package com.sgr792.gwo.workbench;
 
-import com.mojang.serialization.MapCodec;
 
 import net.minecraft.core.*;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,8 +17,7 @@ import net.minecraft.world.phys.*;
 import net.minecraft.world.phys.shapes.*;
 
 public final class WorkbenchBlock extends BaseEntityBlock {
-    public static final MapCodec<WorkbenchBlock> CODEC = simpleCodec(WorkbenchBlock::new);
-    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final IntegerProperty PART = IntegerProperty.create("part", 0, 3);
 
     public WorkbenchBlock(Properties p) {
@@ -28,10 +26,6 @@ public final class WorkbenchBlock extends BaseEntityBlock {
                 stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(PART, 0));
     }
 
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> b) {
@@ -88,7 +82,7 @@ public final class WorkbenchBlock extends BaseEntityBlock {
     @Override
     protected InteractionResult useWithoutItem(
             BlockState state, Level l, BlockPos p, Player player, BlockHitResult hit) {
-        if (!l.isClientSide
+        if (!l.isClientSide()
                 && player instanceof ServerPlayer server
                 && l.getBlockEntity(origin(p, state)) instanceof WorkbenchEntity be) {
             var catalog = WorkbenchRecipes.catalog(server.registryAccess());
@@ -98,22 +92,24 @@ public final class WorkbenchBlock extends BaseEntityBlock {
                             (id, inv, who) ->
                                     new WorkbenchMenu(
                                             id, inv, be, catalog.recipes(), catalog.copyPreviews()),
-                            be.getDisplayName()),
-                    buf -> {
-                        buf.writeBlockPos(be.getBlockPos());
-                        buf.writeBytes(catalog.payload());
+                            be.getDisplayName()) {
+                        @Override
+                        public void writeClientSideData(
+                                net.minecraft.world.inventory.AbstractContainerMenu menu,
+                                net.minecraft.network.RegistryFriendlyByteBuf buf) {
+                            buf.writeBlockPos(be.getBlockPos());
+                            buf.writeBytes(catalog.payload());
+                        }
                     });
         }
-        return InteractionResult.sidedSuccess(l.isClientSide);
+        return l.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.CONSUME;
     }
 
     @Override
-    protected void onRemove(BlockState old, Level l, BlockPos p, BlockState next, boolean moving) {
-        if (!old.is(next.getBlock())) {
+    protected void affectNeighborsAfterRemoval(BlockState old, net.minecraft.server.level.ServerLevel l, BlockPos p, boolean moving) {
+        if (!old.is(l.getBlockState(p).getBlock())) {
             BlockPos root = origin(p, old);
             if (old.getValue(PART) == 0) {
-                if (!l.isClientSide && l.getBlockEntity(p) instanceof WorkbenchEntity be)
-                    be.dropContents();
                 for (int i = 1; i < 4; i++) {
                     BlockPos q = position(root, old.getValue(FACING), i);
                     BlockState part = l.getBlockState(q);
@@ -125,7 +121,7 @@ public final class WorkbenchBlock extends BaseEntityBlock {
                 l.removeBlock(root, false);
             }
         }
-        super.onRemove(old, l, p, next, moving);
+        super.affectNeighborsAfterRemoval(old, l, p, moving);
     }
 
     @Override

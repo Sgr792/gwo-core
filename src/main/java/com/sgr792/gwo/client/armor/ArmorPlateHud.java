@@ -1,30 +1,23 @@
 package com.sgr792.gwo.client.armor;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.renderer.GameRenderer;
 import com.sgr792.gwo.GwoMod;
 import com.sgr792.gwo.armor.ArmorPlateSystem;
 import com.sgr792.gwo.client.hud.HudViewport;
 import com.sgr792.gwo.client.hud.CachedHudPanel;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
 /** Draws the armor bar by layering the background, mask and plate indicators. */
 public final class ArmorPlateHud {
-    private static final ResourceLocation BACKGROUND = texture("bar_backplate.png");
-    private static final ResourceLocation MASK = texture("bar_mask.png");
-    private static final ResourceLocation OUTLINE = texture("bar_border.png");
-    private static final ResourceLocation PIP = texture("segment_fill.png");
-    private static final ResourceLocation PIP_OUTLINE = texture("segment_border.png");
+    private static final Identifier BACKGROUND = texture("bar_backplate.png");
+    private static final Identifier MASK = texture("bar_mask.png");
+    private static final Identifier OUTLINE = texture("bar_border.png");
+    private static final Identifier PIP = texture("segment_fill.png");
+    private static final Identifier PIP_OUTLINE = texture("segment_border.png");
 
     private static final int SOURCE_WIDTH = 256;
     private static final int SOURCE_HEIGHT = 32;
@@ -58,7 +51,7 @@ public final class ArmorPlateHud {
     }
 
     public static void acceptPoints(float points, boolean animate) {
-        float next = Mth.clamp(points, 0.0F, ArmorPlateSystem.MAX_POINTS);
+        float next = Math.clamp(points, 0.0F, ArmorPlateSystem.MAX_POINTS);
         if (!initialized) {
             initialized = true;
             targetPoints = next;
@@ -73,12 +66,12 @@ public final class ArmorPlateHud {
         }
         pulse = next > previous ? Pulse.INSERT : Pulse.DAMAGE;
         float affected = next > previous ? next : previous;
-        pulseSegment = Mth.clamp((int) Math.ceil(Math.max(affected, 0.001F)
+        pulseSegment = Math.clamp((int) Math.ceil(Math.max(affected, 0.001F)
                 / ArmorPlateSystem.POINTS_PER_PLATE) - 1, 0, ArmorPlateSystem.MAX_PLATES - 1);
         pulseStartedNanos = System.nanoTime();
     }
 
-    public static void render(GuiGraphics graphics, Minecraft minecraft, float authoritativePoints) {
+    public static void render(GuiGraphicsExtractor graphics, Minecraft minecraft, float authoritativePoints) {
         if (graphics == null || minecraft == null || minecraft.player == null
                 || minecraft.player.isSpectator()) return;
         if (!initialized) acceptPoints(authoritativePoints, false);
@@ -90,7 +83,7 @@ public final class ArmorPlateHud {
 
         long now = System.nanoTime();
         float dt = lastFrameNanos == 0L ? 1.0F / 60.0F
-                : Mth.clamp((now - lastFrameNanos) / 1_000_000_000.0F, 0.0F, 0.1F);
+                : Math.clamp((now - lastFrameNanos) / 1_000_000_000.0F, 0.0F, 0.1F);
         lastFrameNanos = now;
         float response = targetPoints > displayedPoints ? 18.0F : 24.0F;
         displayedPoints += (targetPoints - displayedPoints)
@@ -102,7 +95,7 @@ public final class ArmorPlateHud {
                 window.getGuiScale());
         float left = (graphics.guiWidth() - WIDTH * viewport.scale()) * 0.5F;
         float top = panelTop(graphics.guiHeight(), viewport.scale());
-        Runnable draw = () -> drawAt(graphics, minecraft, player, reserve, now, viewport, left, top);
+        java.util.function.Consumer<GuiGraphicsExtractor> draw = target -> drawAt(target, minecraft, player, reserve, now, viewport, left, top);
         // Fractional/animated fills use vanilla's screen-space scissor. Keep that path exact.
         if (pulse == Pulse.NONE && displayedPoints == targetPoints
                 && displayedPoints % ArmorPlateSystem.POINTS_PER_PLATE == 0
@@ -116,18 +109,18 @@ public final class ArmorPlateHud {
         } else {
             CachedHudPanel.ARMOR.invalidate();
         }
-        draw.run();
+        draw.accept(graphics);
     }
 
-    private static void drawAt(GuiGraphics graphics, Minecraft minecraft, LocalPlayer player, int reserve,
+    private static void drawAt(GuiGraphicsExtractor graphics, Minecraft minecraft, LocalPlayer player, int reserve,
                                long now, HudViewport viewport, float left, float top) {
-        graphics.pose().pushPose();
-        graphics.pose().translate(left, top, 0.0F);
-        graphics.pose().scale(viewport.scale(), viewport.scale(), 1.0F);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(left, top);
+        graphics.pose().scale(viewport.scale(), viewport.scale());
         try {
             renderPanel(graphics, minecraft, player, reserve, now);
         } finally {
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
     }
 
@@ -136,45 +129,38 @@ public final class ArmorPlateHud {
         return guiHeight - 48.0F - HEIGHT * scale;
     }
 
-    private static void renderPanel(GuiGraphics graphics, Minecraft minecraft, LocalPlayer player,
+    private static void renderPanel(GuiGraphicsExtractor graphics, Minecraft minecraft, LocalPlayer player,
                                     int reserve, long now) {
         int x = 0;
         int y = 0;
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
 
-        tint(0.035F, 0.055F, 0.075F, 0.78F);
-        drawFull(graphics, BACKGROUND, x, y);
-        tint(0.12F, 0.19F, 0.24F, 0.72F);
-        drawFull(graphics, MASK, x, y);
+        drawFull(graphics, BACKGROUND, x, y, tint(0.035F, 0.055F, 0.075F, 0.78F));
+        drawFull(graphics, MASK, x, y, tint(0.12F, 0.19F, 0.24F, 0.72F));
 
         drawSegments(graphics, minecraft.getWindow().getGuiScale(), x, y);
 
-        tint(0.93F, 0.97F, 1.0F, 0.92F);
-        drawFull(graphics, OUTLINE, x, y);
+        drawFull(graphics, OUTLINE, x, y, tint(0.93F, 0.97F, 1.0F, 0.92F));
         renderPulse(graphics, x, y, now);
 
         String count = player.getAbilities().instabuild ? "∞" : Integer.toString(reserve);
         int countX = x + WIDTH + 4;
         int scaledLineHeight = Math.round(minecraft.font.lineHeight * COUNT_SCALE);
         int countY = y + (HEIGHT - scaledLineHeight) / 2;
-        graphics.pose().pushPose();
-        graphics.pose().translate(countX, countY, 0.0F);
-        graphics.pose().scale(COUNT_SCALE, COUNT_SCALE, 1.0F);
-        graphics.drawString(minecraft.font, count, 0, 0, 0xFFEAF7FF, true);
-        graphics.pose().popPose();
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(countX, countY);
+        graphics.pose().scale(COUNT_SCALE, COUNT_SCALE);
+        graphics.text(minecraft.font, count, 0, 0, 0xFFEAF7FF, true);
+        graphics.pose().popMatrix();
 
-        tint(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.disableBlend();
     }
 
-    private static void drawSegments(GuiGraphics graphics, double guiScale, int x, int y) {
+    private static void drawSegments(GuiGraphicsExtractor graphics, double guiScale, int x, int y) {
         // The three rectangles do not overlap. Fills and borders can each share a draw.
-        int fullPips = Mth.clamp((int) (displayedPoints / ArmorPlateSystem.POINTS_PER_PLATE),
+        int fullPips = Math.clamp((int) (displayedPoints / ArmorPlateSystem.POINTS_PER_PLATE),
                 0, ArmorPlateSystem.MAX_PLATES);
         boolean integerGuiScale = guiScale == Math.rint(guiScale);
-        tint(0.72F, 0.91F, 1.0F, 1.0F);
-        if (integerGuiScale && fullPips > 0) drawPipRow(graphics, PIP, x, y, fullPips);
+        int fillColor = tint(0.72F, 0.91F, 1.0F, 1.0F);
+        if (integerGuiScale && fullPips > 0) drawPipRow(graphics, PIP, x, y, fullPips, fillColor);
         // At integer GUI scales the old outward-rounded scissor contains every full pip.
         // Keep the original physical clip for partial fills and fractional GUI scales.
         for (int index = integerGuiScale ? fullPips : 0; index < ArmorPlateSystem.MAX_PLATES; index++) {
@@ -183,31 +169,19 @@ public final class ArmorPlateHud {
             int pipX = x + index * PIP_STEP;
             int filledPixels = Math.max(1, Math.round(PIP_WIDTH * fill));
             enablePanelScissor(graphics, pipX, y, pipX + filledPixels, y + HEIGHT);
-            drawPip(graphics, PIP, pipX, y);
+            drawPip(graphics, PIP, pipX, y, fillColor);
             graphics.disableScissor();
         }
-        tint(0.72F, 0.84F, 0.90F, 0.72F);
-        drawPipRow(graphics, PIP_OUTLINE, x, y, ArmorPlateSystem.MAX_PLATES);
+        drawPipRow(graphics, PIP_OUTLINE, x, y, ArmorPlateSystem.MAX_PLATES, tint(0.72F, 0.84F, 0.90F, 0.72F));
     }
 
-    private static void drawPipRow(GuiGraphics graphics, ResourceLocation texture, int x, int y, int count) {
-        RenderSystem.setShaderTexture(0, texture);
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        var pose = graphics.pose().last().pose();
-        BufferBuilder quads = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        for (int i = 0; i < count; i++) {
-            int left = x + i * PIP_STEP;
-            quads.addVertex(pose, left, y, 0).setUv(0, 0);
-            quads.addVertex(pose, left, y + HEIGHT, 0).setUv(0, 1);
-            quads.addVertex(pose, left + PIP_WIDTH, y + HEIGHT, 0).setUv(1, 1);
-            quads.addVertex(pose, left + PIP_WIDTH, y, 0).setUv(1, 0);
-        }
-        BufferUploader.drawWithShader(quads.buildOrThrow());
+    private static void drawPipRow(GuiGraphicsExtractor graphics, Identifier texture, int x, int y, int count, int color) {
+        for (int i = 0; i < count; i++) drawPip(graphics, texture, x + i * PIP_STEP, y, color);
     }
 
     static float segmentFill(float points, int segment) {
         if (segment < 0 || segment >= ArmorPlateSystem.MAX_PLATES) return 0.0F;
-        return Mth.clamp((points - segment * ArmorPlateSystem.POINTS_PER_PLATE)
+        return Math.clamp((points - segment * ArmorPlateSystem.POINTS_PER_PLATE)
                 / ArmorPlateSystem.POINTS_PER_PLATE, 0.0F, 1.0F);
     }
 
@@ -221,7 +195,7 @@ public final class ArmorPlateHud {
         return count;
     }
 
-    private static void renderPulse(GuiGraphics graphics, int x, int y, long now) {
+    private static void renderPulse(GuiGraphicsExtractor graphics, int x, int y, long now) {
         if (pulse == Pulse.NONE || pulseSegment < 0) return;
         float progress = (now - pulseStartedNanos) / (float) PULSE_NANOS;
         if (progress >= 1.0F) {
@@ -236,39 +210,29 @@ public final class ArmorPlateHud {
         if (filledPixels <= 0) return;
         enablePanelScissor(graphics, left, y,
                 Math.min(x + WIDTH, left + filledPixels), y + HEIGHT);
-        if (pulse == Pulse.INSERT) tint(0.65F, 0.95F, 1.0F, alpha);
-        else tint(1.0F, 1.0F, 1.0F, alpha);
-        drawPip(graphics, PIP, left, y);
+        int tint = pulse == Pulse.INSERT ? tint(0.65F, 0.95F, 1.0F, alpha) : tint(1.0F, 1.0F, 1.0F, alpha);
+        drawPip(graphics, PIP, left, y, tint);
         graphics.disableScissor();
     }
 
-    private static void drawFull(GuiGraphics graphics, ResourceLocation texture, int x, int y) {
-        graphics.blit(texture, x, y, WIDTH, HEIGHT,
-                0, 0, SOURCE_WIDTH, SOURCE_HEIGHT, SOURCE_WIDTH, SOURCE_HEIGHT);
+    private static void drawFull(GuiGraphicsExtractor graphics, Identifier texture, int x, int y, int color) {
+        graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, texture, x, y, 0, 0, WIDTH, HEIGHT, SOURCE_WIDTH, SOURCE_HEIGHT, SOURCE_WIDTH, SOURCE_HEIGHT, color);
     }
 
-    private static void enablePanelScissor(GuiGraphics graphics, int left, int top, int right, int bottom) {
-        // GuiGraphics scissor coordinates do not inherit the pose in Minecraft 1.21.1.
-        // This panel uses only positive scale and translation, so transform its clip bounds too.
-        var matrix = graphics.pose().last().pose();
-        graphics.enableScissor(
-                (int) Math.floor(matrix.m00() * left + matrix.m30()),
-                (int) Math.floor(matrix.m11() * top + matrix.m31()),
-                (int) Math.ceil(matrix.m00() * right + matrix.m30()),
-                (int) Math.ceil(matrix.m11() * bottom + matrix.m31()));
+    private static void enablePanelScissor(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom) {
+        graphics.enableScissor(left, top, right, bottom);
     }
 
-    private static void drawPip(GuiGraphics graphics, ResourceLocation texture, int x, int y) {
-        graphics.blit(texture, x, y, PIP_WIDTH, HEIGHT,
-                0, 0, PIP_SOURCE_WIDTH, SOURCE_HEIGHT, PIP_SOURCE_WIDTH, SOURCE_HEIGHT);
+    private static void drawPip(GuiGraphicsExtractor graphics, Identifier texture, int x, int y, int color) {
+        graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, texture, x, y, 0, 0, PIP_WIDTH, HEIGHT, PIP_SOURCE_WIDTH, SOURCE_HEIGHT, PIP_SOURCE_WIDTH, SOURCE_HEIGHT, color);
     }
 
-    private static void tint(float red, float green, float blue, float alpha) {
-        RenderSystem.setShaderColor(red, green, blue, alpha);
+    private static int tint(float red, float green, float blue, float alpha) {
+        return net.minecraft.util.ARGB.colorFromFloat(alpha, red, green, blue);
     }
 
-    private static ResourceLocation texture(String name) {
-        return ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "textures/gui/armor/" + name);
+    private static Identifier texture(String name) {
+        return Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "textures/gui/armor/" + name);
     }
 
     private enum Pulse { NONE, INSERT, DAMAGE }

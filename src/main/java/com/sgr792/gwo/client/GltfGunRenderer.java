@@ -1,5 +1,7 @@
 package com.sgr792.gwo.client;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.sgr792.gwo.client.animation.GunDrawHolsterHandler;
 
 import com.sgr792.gwo.client.GunBoneVisibilityPolicy.VisibilityContext;
@@ -91,10 +93,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import java.util.HashMap;
@@ -104,8 +105,8 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
-    private static final ResourceLocation WHITE_TEXTURE = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
+public final class GltfGunRenderer {
+    private static final Identifier WHITE_TEXTURE = Identifier.withDefaultNamespace("textures/misc/white.png");
     private static final Matrix4f IDENTITY_MATRIX = new Matrix4f();
     private static boolean modifyScreenRender;
     private static final ThreadLocal<GunRenderObject> RENDER_OBJECT_OVERRIDE = new ThreadLocal<>();
@@ -209,30 +210,28 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
                 }
             };
     public GltfGunRenderer() {
-        super(Minecraft.getInstance().getBlockEntityRenderDispatcher(), Minecraft.getInstance().getEntityModels());
     }
 
-    public void renderFirstPersonCameraSpace(ItemStack stack, PoseStack poseStack, MultiBufferSource buffers,
+    public void renderFirstPersonCameraSpace(ItemStack stack, PoseStack poseStack, GwoGeometryBatch buffers,
                                              int packedLight, int packedOverlay) {
         renderGun(stack, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND, poseStack, buffers, packedLight, packedOverlay,
                 true, 1.0F);
     }
 
-    public void renderFirstPersonCameraSpace(ItemStack stack, PoseStack poseStack, MultiBufferSource buffers,
+    public void renderFirstPersonCameraSpace(ItemStack stack, PoseStack poseStack, GwoGeometryBatch buffers,
                                              int packedLight, int packedOverlay, float partialTick) {
         renderGun(stack, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND, poseStack, buffers, packedLight, packedOverlay,
                 true, partialTick);
     }
 
-    @Override
     public void renderByItem(ItemStack stack, ItemDisplayContext context, PoseStack poseStack,
-                             MultiBufferSource buffers, int packedLight, int packedOverlay) {
+                             GwoGeometryBatch buffers, int packedLight, int packedOverlay) {
         renderGun(stack, context, poseStack, buffers, packedLight, packedOverlay, false, 1.0F);
     }
 
     private GunAnimationCache.AnimationSet tableIdle;
 
-    void renderWorkbenchTable(ItemStack stack, PoseStack poses, MultiBufferSource buffers,
+    void renderWorkbenchTable(ItemStack stack, PoseStack poses, GwoGeometryBatch buffers,
                               int light, int overlay, GunAnimationCache.AnimationSet idle) {
         var previous = tableIdle;
         tableIdle = idle;
@@ -243,20 +242,20 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
         }
     }
 
-    public void renderModifyScreen(ItemStack stack, PoseStack poseStack, MultiBufferSource buffers,
+    public void renderModifyScreen(ItemStack stack, PoseStack poseStack, GwoGeometryBatch buffers,
                                    int packedLight, int packedOverlay, float partialTick) {
         renderModifyScreen(stack, null, poseStack, buffers, packedLight, packedOverlay, partialTick);
     }
 
     public void renderModifyScreen(ItemStack stack, GunRenderObject renderObject, PoseStack poseStack,
-                                   MultiBufferSource buffers, int packedLight, int packedOverlay, float partialTick) {
+                                   GwoGeometryBatch buffers, int packedLight, int packedOverlay, float partialTick) {
         renderModifyScreen(stack, renderObject, poseStack, buffers, packedLight, packedOverlay, partialTick, null);
     }
 
     private RefitPreviewCamera refitPreviewCamera;
 
     public void renderModifyScreen(ItemStack stack, GunRenderObject renderObject, PoseStack poseStack,
-                                   MultiBufferSource buffers, int packedLight, int packedOverlay, float partialTick,
+                                   GwoGeometryBatch buffers, int packedLight, int packedOverlay, float partialTick,
                                    RefitPreviewCamera camera) {
         var previousCamera = this.refitPreviewCamera;
         this.refitPreviewCamera = camera;
@@ -286,7 +285,7 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
     }
 
     private void renderGun(ItemStack stack, ItemDisplayContext context, PoseStack poseStack,
-                           MultiBufferSource buffers, int packedLight, int packedOverlay,
+                           GwoGeometryBatch buffers, int packedLight, int packedOverlay,
                            boolean cameraSpaceFirstPerson, float partialTick) {
 
             renderGunProfiledWithPassRouting(stack, context, poseStack, buffers, packedLight, packedOverlay,
@@ -295,7 +294,7 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
     }
 
     private void renderGunProfiledWithPassRouting(ItemStack stack, ItemDisplayContext context,
-                                                  PoseStack poseStack, MultiBufferSource buffers,
+                                                  PoseStack poseStack, GwoGeometryBatch buffers,
                                                   int packedLight, int packedOverlay,
                                                   boolean cameraSpaceFirstPerson, float partialTick) {
         if (isFirstPerson(context)) {
@@ -316,13 +315,13 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
     }
 
     private void renderGunProfiledWithPass(ItemStack stack, ItemDisplayContext context, PoseStack poseStack,
-                                           MultiBufferSource buffers, int packedLight, int packedOverlay,
+                                           GwoGeometryBatch buffers, int packedLight, int packedOverlay,
                                            boolean cameraSpaceFirstPerson, float partialTick) {
         var definition = WeaponContentRegistry.get(GunData.contentId(stack));
         String moduleId = GunData.moduleId(stack);
         if (definition != null && moduleId != null && !moduleId.isBlank()) {
             GunDefinition.ModuleDefinition module = definition.moduleTree().modules().get(moduleId);
-            ResourceLocation iconTexture = module == null || module.iconTexture() == null
+            Identifier iconTexture = module == null || module.iconTexture() == null
                     ? WHITE_TEXTURE
                     : module.iconTexture();
             renderFlatIcon(iconTexture, poseStack, buffers, packedLight, packedOverlay);
@@ -332,9 +331,9 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
             return;
         }
 
-        ResourceLocation texture = definition.gltfTexture() == null ? WHITE_TEXTURE : definition.gltfTexture();
+        Identifier texture = definition.gltfTexture() == null ? WHITE_TEXTURE : definition.gltfTexture();
         if (!isWorldDisplayContext(context)) {
-            ResourceLocation iconTexture = definition.iconTexture() == null ? texture : definition.iconTexture();
+            Identifier iconTexture = definition.iconTexture() == null ? texture : definition.iconTexture();
             renderFlatIcon(iconTexture, poseStack, buffers, packedLight, packedOverlay);
             return;
         }
@@ -349,7 +348,7 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
                 ? GltfModelCache.getGunIfReady(definition.gltfModel())
                 : GltfModelCache.getGun(definition.gltfModel());
         if (model == null || model.isEmpty()) {
-            ResourceLocation iconTexture = definition.iconTexture() == null ? texture : definition.iconTexture();
+            Identifier iconTexture = definition.iconTexture() == null ? texture : definition.iconTexture();
             renderFlatIcon(iconTexture, poseStack, buffers, packedLight, packedOverlay);
             return;
         }
@@ -472,7 +471,7 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
         float[] translation = renderSession.definition().gltfTranslation();
         float[] rotation = renderSession.definition().gltfRotation();
         poseStack.translate(translation[0], translation[1], translation[2]);
-        poseStack.mulPose(new Quaternionf().rotationXYZ(
+        poseStack.rotate(new Quaternionf().rotationXYZ(
                 (float) Math.toRadians(rotation[0]),
                 (float) Math.toRadians(rotation[1]),
                 (float) Math.toRadians(rotation[2])));
@@ -757,7 +756,7 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
 
     public static void clearFirstPersonPoseFrame() {
         if (com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) StaticGunDisplay.clear();
-        else com.mojang.blaze3d.systems.RenderSystem.recordRenderCall(StaticGunDisplay::clear);
+        else net.minecraft.client.Minecraft.getInstance().execute(StaticGunDisplay::clear);
         FirstPersonRenderContext.clearFrame();
         GunRenderObjectCache.clear();
         ModuleRenderPlanCache.clear();
@@ -899,7 +898,7 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
         for (GunVisualState.TransparentEntry entry : renderContext.visualState().transparentEntries()) {
             GltfRenderMaterial material = entry.material(IrisCompat.isShaderPackInUse());
             if (material == null) continue;
-            RenderType renderType = RenderType.entityTranslucent(material.diffuse());
+            RenderType renderType = RenderTypes.entityTranslucent(material.diffuse());
             for (GltfModelCache.NodeMesh nodeMesh : model.nodeMeshes()) {
                 if (!entry.matches(nodeMesh.nodeName(), nodeMesh.nodeName())) continue;
                 GltfModelCache.Skin skin = skin(model, nodeMesh);
@@ -1174,7 +1173,7 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
             ModuleRenderPlan.ResolvedNodePose graphPose = plan.resolveNodePose(unit.nodeId(), rootResolver);
             if (graphPose == null) continue;
             Matrix4f modelView = new Matrix4f(renderContext.poseStack().last().pose()).mul(graphPose.matrix());
-            Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
+            Matrix4f projection = com.sgr792.gwo.client.render.HandProjection.matrix();
             if (model.hasNativePose()) {
                 ScopeStencilRenderer.Target target = ScopeStencilRenderer.nativeTarget(
                         model, stencilNode, modelView, projection, HybridSightState.isHybrid(module));
@@ -1239,17 +1238,17 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
         float[] scale = transform.scale();
         poseStack.translate(position[0], position[1], position[2]);
         poseStack.translate(pivot.x, pivot.y, pivot.z);
-        poseStack.mulPose(AnimationPose.rotationQuaternion(rotation));
+        poseStack.rotate(AnimationPose.rotationQuaternion(rotation));
         poseStack.scale(scale[0], scale[1], scale[2]);
         poseStack.translate(-pivot.x, -pivot.y, -pivot.z);
     }
 
-    private static void renderFlatIcon(ResourceLocation texture, PoseStack poseStack, MultiBufferSource buffers,
+    private static void renderFlatIcon(Identifier texture, PoseStack poseStack, GwoGeometryBatch buffers,
                                        int packedLight, int packedOverlay) {
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.0F);
         poseStack.scale(0.9F, 0.9F, 0.9F);
-        VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
+        VertexConsumer consumer = buffers.getBuffer(RenderTypes.entityCutout(texture));
         PoseStack.Pose pose = poseStack.last();
         consumer.addVertex(pose, -0.5F, -0.5F, 0.0F).setColor(255, 255, 255, 255)
                 .setUv(0.0F, 1.0F).setOverlay(packedOverlay).setLight(packedLight)
@@ -1311,7 +1310,7 @@ public final class GltfGunRenderer extends BlockEntityWithoutLevelRenderer {
         if (anchorTransform != null) {
             Vector3f anchor = anchorTransform.getTranslation(new Vector3f());
             Quaternionf rotation = anchorTransform.getUnnormalizedRotation(new Quaternionf()).normalize().conjugate();
-            poseStack.mulPose(rotation);
+            poseStack.rotate(rotation);
             poseStack.translate(-anchor.x, -anchor.y, -anchor.z);
         }
     }

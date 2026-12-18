@@ -6,7 +6,7 @@ import com.sgr792.gwo.content.ExternalContentPacks;
 import com.sgr792.gwo.item.GunData;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import java.util.List;
@@ -16,7 +16,7 @@ import java.util.Locale;
 final class WeaponLore {
     private WeaponLore() {}
 
-    static void append(ContentGunModule gun, ItemStack stack, ResourceLocation id,
+    static void append(ContentGunModule gun, ItemStack stack, Identifier id,
                        GunDefinition definition, List<Component> lines, TooltipFlag flag) {
         if (definition == null) {
             lines.add(Component.translatable("tooltip.gwo.unconfigured").withStyle(ChatFormatting.RED));

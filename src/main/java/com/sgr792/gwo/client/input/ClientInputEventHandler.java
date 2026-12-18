@@ -3,6 +3,7 @@ package com.sgr792.gwo.client.input;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.sgr792.gwo.GwoMod;
 import com.sgr792.gwo.client.GunInteractionInput;
+import com.sgr792.gwo.client.animation.DeferredHotbarHandoff;
 import com.sgr792.gwo.client.SprintFireInput;
 import com.sgr792.gwo.item.ContentGunItem;
 import com.sgr792.gwo.item.ContentWeaponItem;
@@ -21,15 +22,15 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
-import org.lwjgl.glfw.GLFW;
 import org.jetbrains.annotations.Nullable;
 
 @EventBusSubscriber(modid = GwoMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientInputEventHandler {
-    private static final String CATEGORY = "key.categories.gwo";
-    private static final KeyMapping AIM = new KeyMapping("key.gwo.aim", InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_RIGHT, CATEGORY);
+    private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath("gwo", "controls"));
+    private static final KeyMapping AIM = new KeyMapping("key.gwo.aim", InputConstants.Type.MOUSE, InputConstants.MOUSE_BUTTON_RIGHT, CATEGORY);
     private static final KeyMapping INTERACT = new KeyMapping("key.gwo.interact", KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_O, CATEGORY);
+            InputConstants.Type.KEYBOARD, InputConstants.KEY_O, CATEGORY);
     private static final AimInputState AIM_STATE = new AimInputState();
 
     public static void tickAim(Minecraft minecraft, boolean blocked) {
@@ -38,7 +39,7 @@ public final class ClientInputEventHandler {
         var player = minecraft.player;
         var gun = player == null ? net.minecraft.world.item.ItemStack.EMPTY : player.getMainHandItem();
         var definition = com.sgr792.gwo.content.WeaponContentRegistry.get(GunData.contentId(gun));
-        boolean eligible = !blocked && minecraft.screen == null && minecraft.isWindowActive()
+        boolean eligible = !blocked && minecraft.gui.screen() == null && minecraft.isWindowActive()
                 && player != null && !player.isDeadOrDying() && definition != null
                 && !definition.isMeleeWeapon() && !definition.dualWield() && gun.getItem() instanceof ContentWeaponItem;
         AIM_STATE.update(GunData.identityId(gun), eligible, AIM.isDown(), clicked,
@@ -49,21 +50,32 @@ public final class ClientInputEventHandler {
     public static boolean secondaryFireDown() { return AIM.isDown(); }
 
     @SubscribeEvent
+    public static void deferHotbarScroll(InputEvent.MouseScrollingEvent event) {
+        var player = Minecraft.getInstance().player;
+        if (player == null || player.isSpectator()) return;
+        int wheel = event.getAccumulatedScrollY();
+        if (wheel == 0) wheel = -event.getAccumulatedScrollX();
+        if (DeferredHotbarHandoff.requestScroll(player.getInventory(), wheel)) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
     public static void gunMousePress(InputEvent.MouseButton.Post event) {
-        if (event.getAction() != GLFW.GLFW_PRESS) return;
+        if (event.getAction() != InputConstants.PRESS) return;
         int button = event.getButton();
         if (INTERACT.isActiveAndMatches(InputConstants.Type.MOUSE.getOrCreate(button))) interactWithTarget();
-        SprintFireInput.INSTANCE.capturePress((Minecraft.getInstance().options.keyAttack.matchesMouse(button) ? SprintFireInput.PRIMARY : 0)
-                | (AIM.matchesMouse(button) ? SprintFireInput.SECONDARY : 0));
+        SprintFireInput.INSTANCE.capturePress((Minecraft.getInstance().options.keyAttack.matches(InputConstants.Type.MOUSE.getOrCreate(button)) ? SprintFireInput.PRIMARY : 0)
+                | (AIM.matches(InputConstants.Type.MOUSE.getOrCreate(button)) ? SprintFireInput.SECONDARY : 0));
     }
 
     @SubscribeEvent
     public static void gunKeyPress(InputEvent.Key event) {
-        if (event.getAction() != GLFW.GLFW_PRESS) return;
-        int key = event.getKey(), scan = event.getScanCode();
-        if (INTERACT.isActiveAndMatches(InputConstants.getKey(key, scan))) interactWithTarget();
-        SprintFireInput.INSTANCE.capturePress((Minecraft.getInstance().options.keyAttack.matches(key, scan) ? SprintFireInput.PRIMARY : 0)
-                | (AIM.matches(key, scan) ? SprintFireInput.SECONDARY : 0));
+        if (event.getAction() != InputConstants.PRESS) return;
+        var key = event.getKeyEvent();
+        if (INTERACT.isActiveAndMatches(InputConstants.getKey(key))) interactWithTarget();
+        SprintFireInput.INSTANCE.capturePress((Minecraft.getInstance().options.keyAttack.matches(key) ? SprintFireInput.PRIMARY : 0)
+                | (AIM.matches(key) ? SprintFireInput.SECONDARY : 0));
     }
     public static void clearAim() { AIM_STATE.clear(); }
     public static void cancelToggleAim() { AIM_STATE.cancelToggle(); }
@@ -77,12 +89,12 @@ public final class ClientInputEventHandler {
         InteractionResult result;
         if (target instanceof EntityHitResult hit) {
             var entity = hit.getEntity();
-            result = minecraft.gameMode.interactAt(player, entity, hit, hand);
-            if (!result.consumesAction()) result = minecraft.gameMode.interact(player, entity, hand);
+            result = minecraft.gameMode.interact(player, entity, hit, hand);
         } else {
             result = minecraft.gameMode.useItemOn(player, hand, (BlockHitResult) target);
         }
-        if (result.shouldSwing()) player.swing(hand);
+        if (result instanceof InteractionResult.Success success && success.swingSource() == InteractionResult.SwingSource.PREDICTED)
+            player.swing(hand, player.getItemInHand(hand).getInteractAnimation(), false);
     }
 
     @Nullable
@@ -95,7 +107,7 @@ public final class ClientInputEventHandler {
         var player = minecraft.player;
         var gameMode = minecraft.gameMode;
         if (player == null || gameMode == null || minecraft.level == null
-                || minecraft.screen != null || minecraft.getOverlay() != null
+                || minecraft.gui.screen() != null || minecraft.gui.overlay() != null
                 || !minecraft.isWindowActive() || !player.isAlive() || player.isUsingItem()
                 || player.isHandsBusy() || gameMode.isDestroying()) return null;
         var stack = player.getMainHandItem();
@@ -103,10 +115,10 @@ public final class ClientInputEventHandler {
         if (holdingGun && minecraft.hitResult instanceof EntityHitResult hit) {
             var entity = hit.getEntity();
             return entity.isAlive() && minecraft.level.getWorldBorder().isWithinBounds(entity.blockPosition())
-                    && player.canInteractWithEntity(entity, 0.0) ? hit : null;
+                    && player.isWithinEntityInteractionRange(entity, 0.0) ? hit : null;
         }
         if (minecraft.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
-                && player.canInteractWithBlock(hit.getBlockPos(), 0.0)
+                && player.isWithinBlockInteractionRange(hit.getBlockPos(), 0.0)
                 && minecraft.level.getWorldBorder().isWithinBounds(hit.getBlockPos())) {
             if (holdingGun) return hit;
             // The workbench has its own interaction even with an empty hand or the bench item selected.
@@ -120,19 +132,19 @@ public final class ClientInputEventHandler {
         return INTERACT;
     }
 
-    private static final KeyMapping RELOAD = key("key.gwo.reload", GLFW.GLFW_KEY_R);
-    private static final KeyMapping CYCLE_MODE = key("key.gwo.cycle_mode", GLFW.GLFW_KEY_B);
-    private static final KeyMapping TACTICAL_STANCE = key("key.gwo.melee", GLFW.GLFW_KEY_V);
-    private static final KeyMapping TOGGLE_LASER = key("key.gwo.toggle_laser", GLFW.GLFW_KEY_K);
-    private static final KeyMapping INSPECT = key("key.gwo.inspect", GLFW.GLFW_KEY_I);
-    private static final KeyMapping REFIT = key("key.gwo.refit", GLFW.GLFW_KEY_M);
-    private static final KeyMapping ARMOR_PLATE = key("key.gwo.armor_plate", GLFW.GLFW_KEY_G);
+    private static final KeyMapping RELOAD = key("key.gwo.reload", InputConstants.KEY_R);
+    private static final KeyMapping CYCLE_MODE = key("key.gwo.cycle_mode", InputConstants.KEY_B);
+    private static final KeyMapping TACTICAL_STANCE = key("key.gwo.melee", InputConstants.KEY_V);
+    private static final KeyMapping TOGGLE_LASER = key("key.gwo.toggle_laser", InputConstants.KEY_K);
+    private static final KeyMapping INSPECT = key("key.gwo.inspect", InputConstants.KEY_I);
+    private static final KeyMapping REFIT = key("key.gwo.refit", InputConstants.KEY_M);
+    private static final KeyMapping ARMOR_PLATE = key("key.gwo.armor_plate", InputConstants.KEY_G);
 
     private ClientInputEventHandler() {
     }
 
     private static KeyMapping key(String translationKey, int defaultKey) {
-        return new KeyMapping(translationKey, InputConstants.Type.KEYSYM, defaultKey, CATEGORY);
+        return new KeyMapping(translationKey, InputConstants.Type.KEYBOARD, defaultKey, CATEGORY);
     }
 
     public static void registerKeys(RegisterKeyMappingsEvent event) {

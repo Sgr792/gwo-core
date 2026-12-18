@@ -1,20 +1,22 @@
 package com.sgr792.gwo.client.render.entity;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.sgr792.gwo.GwoMod;
 import com.sgr792.gwo.client.render.entity.model.CommonTracer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 /** Tracer rendering with view-specific visual origins and authoritative ballistics. */
 public final class TracerRenderHelper {
-    private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(
             GwoMod.MOD_ID, "textures/entity/basic_bullet.png");
     private static final Quaternionf TRACER_ROTATION = new Quaternionf();
     private static final double NEAR_VISIBLE_DISTANCE = 2.0D;
@@ -49,7 +51,7 @@ public final class TracerRenderHelper {
     }
 
     static float firstPersonOffsetReducer(double traveledDistance) {
-        return Mth.clamp((float) ((MUZZLE_CONVERGENCE_DISTANCE
+        return Math.clamp((float) ((MUZZLE_CONVERGENCE_DISTANCE
                 - Math.max(0.0D, traveledDistance)) / MUZZLE_CONVERGENCE_DISTANCE),
                 0.0F, 1.0F);
     }
@@ -139,9 +141,9 @@ public final class TracerRenderHelper {
     }
 
     static void applyTracerRotation(PoseStack poses, float yawDegrees, float pitchDegrees) {
-        poses.mulPose(TRACER_ROTATION.rotationY((float) Math.toRadians(yawDegrees)));
-        poses.mulPose(TRACER_ROTATION.rotationX((float) Math.toRadians(-pitchDegrees)));
-        poses.mulPose(TRACER_ROTATION.rotationY((float) Math.PI));
+        poses.rotate(TRACER_ROTATION.rotationY((float) Math.toRadians(yawDegrees)));
+        poses.rotate(TRACER_ROTATION.rotationX((float) Math.toRadians(-pitchDegrees)));
+        poses.rotate(TRACER_ROTATION.rotationY((float) Math.PI));
     }
 
     static void renderTracerModelWithLength(PoseStack poses, VertexConsumer consumer,
@@ -153,7 +155,7 @@ public final class TracerRenderHelper {
         float widthScale = tracerWidthScale(sizeMultiplier, cameraDistance);
         poses.translate(0.0F, 0.0F, lengthScale * 0.5F);
         poses.scale(widthScale, widthScale, lengthScale);
-        CommonTracer.INSTANCE.renderToBuffer(poses, consumer, LightTexture.FULL_BRIGHT,
+        CommonTracer.INSTANCE.renderToBuffer(poses, consumer, LightCoordsUtil.FULL_BRIGHT,
                 OverlayTexture.NO_OVERLAY, color);
         poses.popPose();
     }
@@ -163,6 +165,6 @@ public final class TracerRenderHelper {
 
     private static final class TracerRenderTypeHolder {
         private static final RenderType INSTANCE =
-                RenderType.energySwirl(TEXTURE, 15.0F, 15.0F);
+                RenderTypes.energySwirl(TEXTURE, 15.0F, 15.0F);
     }
 }

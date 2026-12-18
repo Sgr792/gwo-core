@@ -7,7 +7,7 @@
     },
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
-      "conditions": { "recipe": "gwo:target_cart" }
+      "conditions": { "recipes": "gwo:target_cart" }
     }
   },
   "requirements": [["has_target", "has_the_recipe"]],

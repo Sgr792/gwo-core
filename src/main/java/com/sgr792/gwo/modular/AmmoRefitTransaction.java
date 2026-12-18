@@ -7,7 +7,7 @@ import com.sgr792.gwo.content.GunDefinition;
 import com.sgr792.gwo.item.GunData;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -18,7 +18,7 @@ public final class AmmoRefitTransaction {
     }
 
     public static Result apply(ServerPlayer player, ItemStack gun, GunDefinition definition,
-                               ResourceLocation targetAmmoId, int capacity) {
+                               Identifier targetAmmoId, int capacity) {
         if (player == null || gun == null || gun.isEmpty() || definition == null || targetAmmoId == null) {
             return Result.rejected("missing player, gun, definition, or ammunition id");
         }
@@ -28,8 +28,8 @@ public final class AmmoRefitTransaction {
         }
 
         int currentLoaded = Math.clamp(GunData.ammo(gun), 0, Math.max(1, capacity));
-        ResourceLocation currentAmmoId = GunData.loadedAmmoType(gun);
-        ResourceLocation previousSelected = GunData.selectedAmmoType(gun);
+        Identifier currentAmmoId = GunData.loadedAmmoType(gun);
+        Identifier previousSelected = GunData.selectedAmmoType(gun);
         if (!player.isCreative() && !(currentLoaded > 0 && targetAmmoId.equals(currentAmmoId))
                 && GunPlayerModePolicy.matchingAmmoCount(player, targetAmmoId) <= 0) {
             return Result.rejected("no selected ammunition is available in the inventory");
@@ -39,7 +39,7 @@ public final class AmmoRefitTransaction {
     }
 
     public static Result exchangeForReload(ServerPlayer player, ItemStack gun, GunDefinition definition,
-                                           ResourceLocation targetAmmoId, int capacity) {
+                                           Identifier targetAmmoId, int capacity) {
         if (player == null || gun == null || gun.isEmpty() || definition == null || targetAmmoId == null) {
             return Result.rejected("missing player, gun, definition, or ammunition id");
         }
@@ -50,7 +50,7 @@ public final class AmmoRefitTransaction {
 
         int safeCapacity = Math.max(1, capacity);
         int currentLoaded = Math.clamp(GunData.ammo(gun), 0, safeCapacity);
-        ResourceLocation currentAmmoId = GunData.loadedAmmoType(gun);
+        Identifier currentAmmoId = GunData.loadedAmmoType(gun);
         boolean changingType = currentLoaded > 0 && !targetAmmoId.equals(currentAmmoId);
         if (changingType && (currentAmmoId == null || AmmoContentRegistry.get(currentAmmoId) == null)) {
             return Result.rejected("the loaded ammunition type is missing from the content pack");
@@ -105,11 +105,11 @@ public final class AmmoRefitTransaction {
     }
 
     /** Stage both deductions and change before touching live inventory slots. */
-    static boolean exchangeInventory(Inventory inventory, ResourceLocation targetId, int rounds,
-                                     ResourceLocation returnedId, int returnedRounds) {
+    static boolean exchangeInventory(Inventory inventory, Identifier targetId, int rounds,
+                                     Identifier returnedId, int returnedRounds) {
         var target = AmmoContentRegistry.get(targetId);
         if (target == null) return false;
-        List<ItemStack> items = new ArrayList<>(inventory.items);
+        List<ItemStack> items = new ArrayList<>(inventory.getNonEquipmentItems());
         int remaining = rounds;
         ItemStack change = ItemStack.EMPTY;
         // Use opened packs before splitting a new one.
@@ -137,7 +137,7 @@ public final class AmmoRefitTransaction {
                     1, returned.maxStackSize())) return false;
         }
         for (int slot = 0; slot < items.size(); slot++) {
-            if (inventory.items.get(slot) != items.get(slot)) inventory.items.set(slot, items.get(slot));
+            if (inventory.getNonEquipmentItems().get(slot) != items.get(slot)) inventory.getNonEquipmentItems().set(slot, items.get(slot));
         }
         inventory.setChanged();
         inventory.player.inventoryMenu.broadcastChanges();
@@ -167,7 +167,7 @@ public final class AmmoRefitTransaction {
         return count == 0;
     }
 
-    private static ItemStack ammoStack(ResourceLocation ammoId, AmmoDefinition definition, int count) {
+    private static ItemStack ammoStack(Identifier ammoId, AmmoDefinition definition, int count) {
         ItemStack stack = new ItemStack(GwoMod.AMMO.get(), Math.max(1, count));
         GunData.initializeContentItem(stack, ammoId, definition.displayName().getString(), definition.modelData());
         return stack;

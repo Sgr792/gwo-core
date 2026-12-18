@@ -9,7 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import net.minecraft.client.renderer.MultiBufferSource;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
 import org.joml.Quaternionf;
 
 public final class MuzzleFlash {
@@ -44,12 +44,12 @@ public final class MuzzleFlash {
         return elapsed <= length || firstPerson && muzzleSmoke != null;
     }
 
-    public void render(PoseStack.Pose pose, MultiBufferSource bufferSource, float scale, float smokeScale,
+    public void render(PoseStack.Pose pose, GwoGeometryBatch bufferSource, float scale, float smokeScale,
                        long startTime, boolean firstPerson, int light) {
         render(pose, bufferSource, scale, 1.0F, smokeScale, 0.9F, 1.0F, startTime, firstPerson, light);
     }
 
-    public void render(PoseStack.Pose pose, MultiBufferSource bufferSource, float scale, float flameScale, float smokeScale,
+    public void render(PoseStack.Pose pose, GwoGeometryBatch bufferSource, float scale, float flameScale, float smokeScale,
                        float flameAlpha, float smokeAlpha, long startTime, boolean firstPerson, int light) {
         if (textures.isEmpty()) return;
         long elapsed = System.currentTimeMillis() - startTime;
@@ -71,7 +71,7 @@ public final class MuzzleFlash {
         texture.render(RANDOM.nextInt(texture.getCount()), renderPose, bufferSource, firstPerson, flameAlpha);
     }
 
-    void renderSmoke(PoseStack.Pose pose, MultiBufferSource buffers, float smokeScale,
+    void renderSmoke(PoseStack.Pose pose, GwoGeometryBatch buffers, float smokeScale,
                      float smokeAlpha, long startTime, boolean firstPerson, int light) {
         if (!firstPerson || muzzleSmoke == null || smokeAlpha <= 0.0F) return;
         if (!FxBudget.allow(FxBudget.Kind.SMOKE, FxBudget.Priority.LOCAL_FIRST_PERSON, 0.0D, true)) return;

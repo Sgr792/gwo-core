@@ -1,8 +1,8 @@
 newmtl straw_target
 Kd 1.0 1.0 1.0
-map_Kd gwo:item/training_dummy_plate
+map_Kd plate
 
 newmtl straw_bullseye
 Ka 1.0 1.0 1.0
 Kd 1.0 1.0 1.0
-map_Kd gwo:item/training_dummy_plate_e
+map_Kd plate_e

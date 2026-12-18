@@ -58,7 +58,7 @@ public final class GlobalGunAnimationHandler {
         if (idleTime > PI * 2.6666667F) {
             idleTime = 0.0F;
         }
-        globalScale = Mth.clamp(GunWeaponStatus.INSTANCE.secondsFromLastShoot() * 5.0F, 0.25F, 1.0F);
+        globalScale = Math.clamp(GunWeaponStatus.INSTANCE.secondsFromLastShoot() * 5.0F, 0.25F, 1.0F);
         if (player != null && player.isSprinting()) {
             globalScale *= 1.2F;
         }
@@ -109,7 +109,7 @@ public final class GlobalGunAnimationHandler {
         float scale = CantedMovementProfile.turnScale(cantedBlend);
         poseStack.translate(sway.locationX() * scale, sway.locationY() * scale, sway.locationZ() * scale);
         poseStack.translate(0.0F, WEAPON_SWAY_PIVOT_Y, WEAPON_SWAY_PIVOT_Z);
-        poseStack.mulPose(new Quaternionf().rotateXYZ(
+        poseStack.rotate(new Quaternionf().rotateXYZ(
                 sway.pitchOffset() * scale, sway.yawOffset() * scale, sway.rollOffset() * scale));
         poseStack.translate(0.0F, -WEAPON_SWAY_PIVOT_Y, -WEAPON_SWAY_PIVOT_Z);
     }
@@ -126,7 +126,7 @@ public final class GlobalGunAnimationHandler {
     private void calcSprintFlight(float partialTick, float aimingProgress) {
         SprintFlightMotion motion = GunSprintingHandler.INSTANCE.flightMotion();
         float aim = Math.max(aimingProgress, RuntimeGunState.cantedAimProgress(partialTick));
-        float weight = 1.0F - Mth.clamp(aim, 0.0F, 1.0F);
+        float weight = 1.0F - Math.clamp(aim, 0.0F, 1.0F);
         tyPre += motion.verticalOffset(partialTick) * weight / VIEW_TRANSLATION_SCALE;
         rxPre += motion.pitchOffset(partialTick) * weight;
     }
@@ -178,9 +178,11 @@ public final class GlobalGunAnimationHandler {
 
     private void calcMoveBob(float partialTick, LocalPlayer player) {
         if (player == null) return;
-        float walkSwing = Math.min(player.walkDist - player.walkDistO, 0.25F);
-        float walkDist = -(player.walkDist + walkSwing * partialTick) * PI;
-        float bob = Mth.lerp(partialTick, player.oBob, player.bob) * globalScale
+        var avatar = player.avatarState();
+        float distance = avatar.getInterpolatedWalkDistance(1);
+        float walkSwing = Math.min(distance - avatar.getInterpolatedWalkDistance(0), 0.25F);
+        float walkDist = -(distance + walkSwing * partialTick) * PI;
+        float bob = avatar.getInterpolatedBob(partialTick) * globalScale
                 * GunSprintingHandler.INSTANCE.groundMotion(partialTick);
         walkTxPre += bob * Mth.sin(walkDist) * 0.07F
                 * CantedMovementProfile.horizontalScale(cantedMovementBlend);
@@ -189,9 +191,9 @@ public final class GlobalGunAnimationHandler {
         tzPost += (bob * Math.abs(Mth.sin(walkDist - PI * 0.013F)) * 0.014F + bob * 0.18F)
                 * CantedMovementProfile.rotationScale(cantedMovementBlend);
         rxPost += (Math.abs(Mth.cos(walkDist - PI * 0.02F * bob))
-                - Mth.clamp(-walkDist * bob, 0.0F, 0.3F)) * bob * 0.175F
+                - Math.clamp(-walkDist * bob, 0.0F, 0.3F)) * bob * 0.175F
                 * CantedMovementProfile.rotationScale(cantedMovementBlend);
-        addMovementRoll(-Mth.clamp(Mth.sin(walkDist * 2.0F) * 1.1F, -1.0F, 1.0F) * bob * 0.06F);
+        addMovementRoll(-Math.clamp(Mth.sin(walkDist * 2.0F) * 1.1F, -1.0F, 1.0F) * bob * 0.06F);
     }
 
     private void addMovementRoll(float roll) {
@@ -207,10 +209,10 @@ public final class GlobalGunAnimationHandler {
                 tyPre * f * VIEW_TRANSLATION_SCALE
                         + walkTyPre * f * WALK_TRANSLATION_SCALE,
                 tzPre * f * VIEW_TRANSLATION_SCALE);
-        poseStack.mulPose(new Quaternionf().rotateXYZ(rxPre, ryPre * f2, rzPre * f2));
+        poseStack.rotate(new Quaternionf().rotateXYZ(rxPre, ryPre * f2, rzPre * f2));
         if (movementRollPre != 0.0F) {
             poseStack.translate(0.0F, WEAPON_SWAY_PIVOT_Y, WEAPON_SWAY_PIVOT_Z);
-            poseStack.mulPose(new Quaternionf().rotateZ(movementRollPre));
+            poseStack.rotate(new Quaternionf().rotateZ(movementRollPre));
             poseStack.translate(0.0F, -WEAPON_SWAY_PIVOT_Y, -WEAPON_SWAY_PIVOT_Z);
         }
         if (aiming) {
@@ -228,11 +230,11 @@ public final class GlobalGunAnimationHandler {
         poseStack.translate(txPost * tScale * VIEW_TRANSLATION_SCALE * translationCompensation,
                 tyPost * tScale * VIEW_TRANSLATION_SCALE * translationCompensation,
                 tzPost * tScale * VIEW_TRANSLATION_SCALE * translationCompensation);
-        poseStack.mulPose(new Quaternionf().rotateXYZ(rxPost * f, ryPost * f, rzPost * f * f));
+        poseStack.rotate(new Quaternionf().rotateXYZ(rxPost * f, ryPost * f, rzPost * f * f));
         // The source convention uses Z for semantic post-roll because its gun points along Z.
         // These models point along +X, so apply walk/strafe roll around the actual barrel axis.
         if (modelRollPost != 0.0F) {
-            poseStack.mulPose(new Quaternionf().rotateXYZ(modelRollPost * f * f, 0.0F, 0.0F));
+            poseStack.rotate(new Quaternionf().rotateXYZ(modelRollPost * f * f, 0.0F, 0.0F));
         }
         rxPost = ryPost = rzPost = 0.0F;
         txPost = tyPost = tzPost = 0.0F;
@@ -276,18 +278,18 @@ public final class GlobalGunAnimationHandler {
         private boolean working;
 
         private float getYOffset(float partialTick) {
-            float offset = Mth.lerp(Mth.clamp(partialTick, 0.0F, 1.0F), previousYOffset, yOffset)
+            float offset = Mth.lerp(Math.clamp(partialTick, 0.0F, 1.0F), previousYOffset, yOffset)
                     * OFFSET_SCALE;
             if (offset < 0.0F) {
                 offset *= 0.8F;
             }
-            return Mth.clamp(offset, MIN_OFFSET, MAX_OFFSET);
+            return Math.clamp(offset, MIN_OFFSET, MAX_OFFSET);
         }
 
         private float getXOffset(float partialTick) {
-            float offset = Mth.lerp(Mth.clamp(partialTick, 0.0F, 1.0F), previousXOffset, xOffset)
+            float offset = Mth.lerp(Math.clamp(partialTick, 0.0F, 1.0F), previousXOffset, xOffset)
                     * OFFSET_SCALE;
-            return Mth.clamp(offset, MIN_OFFSET, MAX_OFFSET);
+            return Math.clamp(offset, MIN_OFFSET, MAX_OFFSET);
         }
 
         private void handle(LocalPlayer player) {

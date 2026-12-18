@@ -220,7 +220,7 @@ public final class RuntimeGunTaskHandler {
             String configured = dispatch.params().get("content");
             var id = configured == null
                     ? com.sgr792.gwo.item.GunData.contentId(dispatch.stack())
-                    : net.minecraft.resources.ResourceLocation.tryParse(configured);
+                    : net.minecraft.resources.Identifier.tryParse(configured);
             if (id != null) return com.sgr792.gwo.content.WeaponContentRegistry.get(id);
         }
         return null;

@@ -6,7 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /**
  * Immutable creative-inventory view over content-pack guns and attachments.
@@ -16,14 +16,14 @@ import net.minecraft.resources.ResourceLocation;
  * its source gun/module pair so its icon can be rendered without loading a second asset model.</p>
  */
 public final class CreativeContentIndex {
-    private static volatile Map<ResourceLocation, GunDefinition> indexedDefinitions = Map.of();
+    private static volatile Map<Identifier, GunDefinition> indexedDefinitions = Map.of();
     private static volatile Snapshot snapshot = Snapshot.empty();
 
     private CreativeContentIndex() {
     }
 
     public static Snapshot current() {
-        Map<ResourceLocation, GunDefinition> definitions = WeaponContentRegistry.definitions();
+        Map<Identifier, GunDefinition> definitions = WeaponContentRegistry.definitions();
         if (definitions == indexedDefinitions) return snapshot;
         synchronized (CreativeContentIndex.class) {
             if (definitions != indexedDefinitions) {
@@ -34,7 +34,7 @@ public final class CreativeContentIndex {
         }
     }
 
-    static Snapshot build(Map<ResourceLocation, GunDefinition> definitions) {
+    static Snapshot build(Map<Identifier, GunDefinition> definitions) {
         List<GunEntry> guns = new ArrayList<>();
         Map<String, AttachmentEntry> attachments = new LinkedHashMap<>();
         definitions.entrySet().stream()
@@ -50,7 +50,7 @@ public final class CreativeContentIndex {
         return new Snapshot(List.copyOf(guns), List.copyOf(attachmentList));
     }
 
-    private static void collect(ResourceLocation contentId, GunDefinition definition, List<GunEntry> guns,
+    private static void collect(Identifier contentId, GunDefinition definition, List<GunEntry> guns,
                                 Map<String, AttachmentEntry> attachments) {
         if (definition == null) return;
         if (!definition.creativeHidden()) {
@@ -81,7 +81,7 @@ public final class CreativeContentIndex {
         return order.compare(first, second) <= 0 ? first : second;
     }
 
-    public static String globalAttachmentId(ResourceLocation contentId,
+    public static String globalAttachmentId(Identifier contentId,
                                             GunDefinition.ModuleDefinition module) {
         String configured = module == null ? "" : safe(module.creativeId());
         if (!configured.isBlank()) return configured.toLowerCase(Locale.ROOT);
@@ -143,10 +143,10 @@ public final class CreativeContentIndex {
         }
     }
 
-    public record GunEntry(ResourceLocation contentId, GunDefinition definition, String category, int sort) {
+    public record GunEntry(Identifier contentId, GunDefinition definition, String category, int sort) {
     }
 
-    public record AttachmentEntry(String globalId, ResourceLocation contentId,
+    public record AttachmentEntry(String globalId, Identifier contentId,
                                   GunDefinition.ModuleDefinition module, String category, int sort) {
         public String displayName() {
             return module.displayName();

@@ -2,15 +2,16 @@ package com.sgr792.gwo.content;
 
 import com.sgr792.gwo.GwoMod;
 import com.sgr792.gwo.item.GunData;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
@@ -26,34 +27,34 @@ public final class ContentEvents {
     }
 
     @SubscribeEvent
-    public static void addReloadListener(AddReloadListenerEvent event) {
-        event.addListener(new ContentReload());
+    public static void addReloadListener(AddServerReloadListenersEvent event) {
+        event.addListener(Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "content"), new ContentReload());
     }
 
     @SubscribeEvent
     public static void registerCommands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("gwo")
-                .requires(source -> source.hasPermission(2))
+                .requires(Commands.hasPermission(net.minecraft.commands.CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("give")
-                        .then(Commands.literal("firearm").then(Commands.argument("firearm_id", StringArgumentType.string())
-                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                        .then(Commands.literal("firearm").then(Commands.argument("firearm_id", StringArgument.string())
+                                .suggests(SuggestionProviders.serverOnly((server, context, builder) -> SuggestionContext.suggest(
                                         WeaponContentRegistry.weaponDefinitions().entrySet().stream()
                                                 .filter(entry -> entry.getValue() instanceof FirearmDefinition)
-                                                .map(entry -> entry.getKey().toString()), builder))
+                                                .map(entry -> entry.getKey().toString()), builder)))
                                 .executes(context -> give(context.getSource().getPlayerOrException(),
-                                        StringArgumentType.getString(context, "firearm_id"), GiveType.FIREARM))))
-                        .then(Commands.literal("melee").then(Commands.argument("melee_id", StringArgumentType.string())
-                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                        StringArgument.getString(context, "firearm_id"), GiveType.FIREARM))))
+                        .then(Commands.literal("melee").then(Commands.argument("melee_id", StringArgument.string())
+                                .suggests(SuggestionProviders.serverOnly((server, context, builder) -> SuggestionContext.suggest(
                                         WeaponContentRegistry.weaponDefinitions().entrySet().stream()
                                                 .filter(entry -> entry.getValue() instanceof MeleeWeaponDefinition)
-                                                .map(entry -> entry.getKey().toString()), builder))
+                                                .map(entry -> entry.getKey().toString()), builder)))
                                 .executes(context -> give(context.getSource().getPlayerOrException(),
-                                        StringArgumentType.getString(context, "melee_id"), GiveType.MELEE))))
-                        .then(Commands.literal("ammo").then(Commands.argument("ammo_id", StringArgumentType.string())
-                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
-                                        AmmoContentRegistry.ids().stream().map(ResourceLocation::toString), builder))
+                                        StringArgument.getString(context, "melee_id"), GiveType.MELEE))))
+                        .then(Commands.literal("ammo").then(Commands.argument("ammo_id", StringArgument.string())
+                                .suggests(SuggestionProviders.serverOnly((server, context, builder) -> SuggestionContext.suggest(
+                                        AmmoContentRegistry.ids().stream().map(Identifier::toString), builder)))
                                 .executes(context -> giveAmmo(context.getSource().getPlayerOrException(),
-                                        StringArgumentType.getString(context, "ammo_id"))))))
+                                        StringArgument.getString(context, "ammo_id"))))))
                 .then(Commands.literal("reload")
                         .executes(context -> reloadContent(context.getSource()))));
     }
@@ -71,7 +72,7 @@ public final class ContentEvents {
     }
 
     private static int give(ServerPlayer player, String rawId, GiveType type) {
-        ResourceLocation id = ResourceLocation.tryParse(rawId);
+        Identifier id = Identifier.tryParse(rawId);
         WeaponDefinition weapon = WeaponContentRegistry.definition(id);
         GunDefinition definition = weapon == null ? null : weapon.runtime();
         boolean typeMatches = type == GiveType.FIREARM
@@ -88,19 +89,19 @@ public final class ContentEvents {
             }
             default -> throw new IllegalStateException();
         }
-        player.getInventory().placeItemBackInInventory(stack);
+        player.getInventory().placeItemBackInInventory(stack, net.minecraft.util.Prediction.SERVER_ONLY);
         return 1;
     }
 
     private static int giveAmmo(ServerPlayer player, String rawId) {
-        ResourceLocation id = ResourceLocation.tryParse(rawId);
+        Identifier id = Identifier.tryParse(rawId);
         AmmoDefinition definition = AmmoContentRegistry.get(id);
         if (id == null || definition == null) {
             return 0;
         }
         ItemStack stack = new ItemStack(GwoMod.AMMO.get(), definition.maxStackSize());
         GunData.initializeContentItem(stack, id, definition.displayName().getString(), definition.modelData());
-        player.getInventory().placeItemBackInInventory(stack);
+        player.getInventory().placeItemBackInInventory(stack, net.minecraft.util.Prediction.SERVER_ONLY);
         return 1;
     }
 

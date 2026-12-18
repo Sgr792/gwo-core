@@ -1,5 +1,9 @@
 package com.sgr792.gwo.client.render.entity;
 
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import com.mojang.blaze3d.vertex.*;
 import com.mojang.math.Axis;
 import com.sgr792.gwo.entity.target.*;
@@ -8,37 +12,45 @@ import com.sgr792.gwo.client.render.QuadVertexBatch;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.entity.*;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
 /** Draws the bundled Bedrock cubes with two batched material passes and a single moving bone. */
-public final class TrainingTargetRenderer extends EntityRenderer<TrainingTargetEntity> {
-    private static final ResourceLocation TEXTURE=ResourceLocation.fromNamespaceAndPath("gwo","textures/entity/training_target/training_target.png");
-    private static final ResourceLocation EMISSIVE=ResourceLocation.fromNamespaceAndPath("gwo","textures/entity/training_target/training_target_e.png");
+public final class TrainingTargetRenderer extends EntityRenderer<TrainingTargetEntity, TrainingTargetRenderer.State> {
+    private static final Identifier TEXTURE=Identifier.fromNamespaceAndPath("gwo","textures/entity/training_target/training_target.png");
+    private static final Identifier EMISSIVE=Identifier.fromNamespaceAndPath("gwo","textures/entity/training_target/training_target_e.png");
     private static final Map<String,QuadVertexBatch> QUADS=compile(TrainingTargetModel.INSTANCE.cubes);
     public TrainingTargetRenderer(EntityRendererProvider.Context context) { super(context);shadowRadius=.45F; }
-    @Override public ResourceLocation getTextureLocation(TrainingTargetEntity entity){return TEXTURE;}
-    @Override public void render(TrainingTargetEntity entity,float yaw,float partial,PoseStack poses,MultiBufferSource buffers,int light) {
-        renderModel(entity.getYRot(),0,poses,buffers,light);
-        super.render(entity,yaw,partial,poses,buffers,light);
+    public static final class State extends net.minecraft.client.renderer.entity.state.EntityRenderState {
+        float yaw;
     }
-    public static void renderModel(float yaw,double angle,PoseStack poses,MultiBufferSource buffers,int light){
+    @Override public State createRenderState() { return new State(); }
+    @Override public void extractRenderState(TrainingTargetEntity entity, State state, float partial) {
+        super.extractRenderState(entity, state, partial);
+        state.yaw = entity.getYRot();
+    }
+    @Override public void submit(State state, PoseStack poses, SubmitNodeCollector collector,
+                                 net.minecraft.client.renderer.state.level.CameraRenderState camera) {
+        try (var buffers = new GwoGeometryBatch(collector)) {
+            renderModel(state.yaw, 0, poses, buffers, state.lightCoords);
+        }
+        super.submit(state, poses, collector, camera);
+    }
+    public static void renderModel(float yaw,double angle,PoseStack poses,GwoGeometryBatch buffers,int light){
         poses.pushPose();
-        poses.mulPose(Axis.YP.rotationDegrees(-yaw));
+        poses.rotate(Axis.YP.rotationDegrees(-yaw));
         renderParts(angle, TrainingTargetModel.INSTANCE.pivot, QUADS, poses, buffers, light);
         poses.popPose();
     }
 
     static void renderParts(double angle, Vec3 pivot, Map<String, QuadVertexBatch> parts, PoseStack poses,
-                            MultiBufferSource buffers, int light) {
+                            GwoGeometryBatch buffers, int light) {
         var textures = net.minecraft.client.Minecraft.getInstance().getTextureManager();
-        if (!(textures.getTexture(EMISSIVE) instanceof TrainingTargetEmissionTexture)) {
-            textures.register(EMISSIVE, new TrainingTargetEmissionTexture(EMISSIVE));
-        }
-        com.sgr792.gwo.compat.IrisCompat.preparePreloadedTexturePbr(textures.getTexture(TEXTURE));
-        draw(poses, buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), angle, pivot, parts, light);
-        draw(poses, buffers.getBuffer(RenderType.eyes(EMISSIVE)), angle, pivot, parts, LightTexture.FULL_BRIGHT);
+        TrainingTargetEmissionTexture.register(textures, EMISSIVE);
+        textures.getTexture(TEXTURE);
+        draw(poses, buffers.getBuffer(RenderTypes.entityCutout(TEXTURE)), angle, pivot, parts, light);
+        draw(poses, buffers.getBuffer(RenderTypes.eyes(EMISSIVE)), angle, pivot, parts, net.minecraft.util.LightCoordsUtil.FULL_BRIGHT);
     }
 
     private static void draw(PoseStack poses, VertexConsumer consumer, double angle, Vec3 pivot,
@@ -50,7 +62,7 @@ public final class TrainingTargetRenderer extends EntityRenderer<TrainingTargetE
         }
         poses.pushPose();
         poses.translate(pivot.x, pivot.y, pivot.z);
-        poses.mulPose(Axis.XP.rotationDegrees((float) angle));
+        poses.rotate(Axis.XP.rotationDegrees((float) angle));
         poses.translate(-pivot.x, -pivot.y, -pivot.z);
         parts.get("target_board").draw(writer, poses.last(), consumer, OverlayTexture.NO_OVERLAY, light);
         poses.popPose();

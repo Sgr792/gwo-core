@@ -1,5 +1,7 @@
 package com.sgr792.gwo.client.render.fx;
 
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import com.sgr792.gwo.client.render.GwoEffectBatch;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.sgr792.gwo.GwoMod;
@@ -13,27 +15,22 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
 /** Bounded, batched client storage for server-authoritative block impact decals. */
-@OnlyIn(Dist.CLIENT)
 public final class BulletDecalManager {
     static final int MAX_GLOBAL = 512;
     static final int MAX_PER_CHUNK = 48;
@@ -48,7 +45,7 @@ public final class BulletDecalManager {
     private static final double FACE_EPSILON = 0.035D;
     private static final float MIN_HALF_SIZE = 0.018F;
     private static final float SURFACE_OFFSET = 0.0025F;
-    private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(
             GwoMod.MOD_ID, "textures/effects/bullet_decals.png");
     private static final Deque<Decal> ALL = new ArrayDeque<>();
     private static final Long2ObjectOpenHashMap<ChunkBucket> BY_CHUNK = new Long2ObjectOpenHashMap<>();
@@ -80,11 +77,11 @@ public final class BulletDecalManager {
 
         int chunkX = blockPos.getX() >> 4;
         int chunkZ = blockPos.getZ() >> 4;
-        long chunkKey = ChunkPos.asLong(chunkX, chunkZ);
+        long chunkKey = ChunkPos.pack(chunkX, chunkZ);
         ChunkBucket bucket = BY_CHUNK.get(chunkKey);
         if (bucket == null) {
             bucket = new ChunkBucket(chunkX, chunkZ,
-                    minecraft.level.getMinBuildHeight(), minecraft.level.getMaxBuildHeight());
+                    minecraft.level.getMinY(), minecraft.level.getMaxY() + 1);
             BY_CHUNK.put(chunkKey, bucket);
         }
         while (countOnFace(bucket.decals, blockPos, face) >= MAX_PER_FACE) {
@@ -156,20 +153,20 @@ public final class BulletDecalManager {
     }
 
     private static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || ALL.isEmpty()) return;
-        renderProfiled(event);
+        if (!(event instanceof RenderLevelStageEvent.AfterLevel) || ALL.isEmpty()) return;
+        var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        GwoEffectBatch.render("GWO world decals", null, target.getColorTextureView(),
+                target.getDepthTextureView(), buffers -> renderProfiled(event, buffers));
     }
 
-    private static void renderProfiled(RenderLevelStageEvent event) {
+    private static void renderProfiled(RenderLevelStageEvent event, GwoGeometryBatch buffers) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) return;
-        Vec3 camera = event.getCamera().getPosition();
+        Vec3 camera = event.getLevelRenderState().cameraRenderState.pos;
         double maxDistanceSqr = MAX_RENDER_DISTANCE * MAX_RENDER_DISTANCE;
-        MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
         RenderType renderType = GwoRenderTypes.getBulletDecal(TEXTURE);
         VertexConsumer consumer = null;
-        PoseStack poseStack = event.getPoseStack();
-        poseStack.pushPose();
+        PoseStack poseStack = new PoseStack();
         // AFTER_LEVEL resets RenderSystem's live model-view matrix. The event retains the
         // world camera rotation; apply it explicitly before translating world coordinates.
         poseStack.mulPose(event.getModelViewMatrix());
@@ -179,12 +176,12 @@ public final class BulletDecalManager {
         long now = minecraft.level.getGameTime();
         int cameraChunkX = ((int) Math.floor(camera.x)) >> 4;
         int cameraChunkZ = ((int) Math.floor(camera.z)) >> 4;
-        Frustum frustum = event.getFrustum();
+        Frustum frustum = event.getLevelRenderState().cameraRenderState.cullFrustum;
         for (int chunkZ = cameraChunkZ - RENDER_CHUNK_RADIUS;
              chunkZ <= cameraChunkZ + RENDER_CHUNK_RADIUS; chunkZ++) {
             for (int chunkX = cameraChunkX - RENDER_CHUNK_RADIUS;
                  chunkX <= cameraChunkX + RENDER_CHUNK_RADIUS; chunkX++) {
-                ChunkBucket bucket = BY_CHUNK.get(ChunkPos.asLong(chunkX, chunkZ));
+                ChunkBucket bucket = BY_CHUNK.get(ChunkPos.pack(chunkX, chunkZ));
                 if (bucket == null || (frustum != null && !frustum.isVisible(bucket.bounds))) continue;
                 for (Decal decal : bucket.decals) {
                     double dx = decal.centerX - camera.x;
@@ -205,7 +202,6 @@ public final class BulletDecalManager {
         if (consumer != null) {
             buffers.endBatch(renderType);
         }
-        poseStack.popPose();
     }
 
     private static void emitDecal(VertexConsumer consumer, PoseStack.Pose pose, Matrix4f matrix,
@@ -451,7 +447,7 @@ public final class BulletDecalManager {
         }
 
         private void refreshLight(net.minecraft.world.level.Level level, long now) {
-            cachedLight = LevelRenderer.getLightColor(level, lightPos);
+            cachedLight = net.minecraft.util.LightCoordsUtil.getLightCoords(level, lightPos);
             nextLightUpdate = now + LIGHT_INTERVAL_TICKS;
         }
     }

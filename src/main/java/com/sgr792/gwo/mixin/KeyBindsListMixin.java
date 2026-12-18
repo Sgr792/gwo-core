@@ -13,7 +13,7 @@ public abstract class KeyBindsListMixin {
     @ModifyVariable(method = "<init>", at = @At("STORE"), ordinal = 0)
     private KeyMapping[] gwo$hideDedicatedControls(KeyMapping[] mappings) {
         return java.util.Arrays.stream(mappings)
-                .filter(key -> !"key.categories.gwo".equals(key.getCategory()))
+                .filter(key -> !key.getCategory().id().equals(net.minecraft.resources.Identifier.fromNamespaceAndPath("gwo", "controls")))
                 .toArray(KeyMapping[]::new);
     }
 }

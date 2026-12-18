@@ -6,7 +6,7 @@ import com.sgr792.gwo.client.render.direct.CompiledWeaponScene;
 import com.sgr792.gwo.client.render.direct.DirectFramePlan;
 import com.sgr792.gwo.client.runtime.ClientModuleTreeCache;
 import com.sgr792.gwo.content.GunDefinition;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /**
  * Stable render object for one gun/module/arm resource identity.
@@ -24,7 +24,7 @@ public final class GunRenderObject {
     private final GunDefinition definition;
     private final AmmoSlotSettings ammoSlotSettings;
     private final GltfModelCache.BakedGltfModel model;
-    private final ResourceLocation fallbackTexture;
+    private final Identifier fallbackTexture;
     private final RenderObjectIdentity identity;
     private final ModularRenderModel modularModel;
     private final CompiledGltfRenderModel gunModel;
@@ -42,7 +42,7 @@ public final class GunRenderObject {
 
     private GunRenderObject(GunDefinition definition,
                             GltfModelCache.BakedGltfModel model,
-                            ResourceLocation fallbackTexture,
+                            Identifier fallbackTexture,
                             RenderObjectIdentity identity,
                             ModularRenderModel modularModel,
                             ModuleRenderPlan moduleRenderPlan,
@@ -78,7 +78,7 @@ public final class GunRenderObject {
     static GunRenderObject build(GunDefinition definition,
                                  ClientModuleTreeCache.Snapshot moduleSnapshot,
                                  GltfModelCache.BakedGltfModel model,
-                                 ResourceLocation fallbackTexture,
+                                 Identifier fallbackTexture,
                                  String armProfileKey) {
         ClientModuleTreeCache.Snapshot snapshot = moduleSnapshot == null ? EMPTY_SNAPSHOT : moduleSnapshot;
         return build(definition, snapshot, model, fallbackTexture, armProfileKey,
@@ -89,7 +89,7 @@ public final class GunRenderObject {
     static GunRenderObject build(GunDefinition definition,
                                  ClientModuleTreeCache.Snapshot moduleSnapshot,
                                  GltfModelCache.BakedGltfModel model,
-                                 ResourceLocation fallbackTexture,
+                                 Identifier fallbackTexture,
                                  String armProfileKey,
                                  RenderObjectIdentity identity) {
         if (definition == null || model == null) {
@@ -115,7 +115,7 @@ public final class GunRenderObject {
         return model;
     }
 
-    public ResourceLocation fallbackTexture() {
+    public Identifier fallbackTexture() {
         return fallbackTexture;
     }
 

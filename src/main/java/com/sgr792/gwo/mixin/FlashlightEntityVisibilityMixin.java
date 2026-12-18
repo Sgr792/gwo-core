@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(EntityRenderer.class)
 public abstract class FlashlightEntityVisibilityMixin {
     @Inject(method="shouldRender", at=@At("RETURN"), cancellable=true)
-    private void gwo$keepNearbyLightHolder(Entity entity, Frustum frustum, double x, double y, double z,
+    private void gwo$keepNearbyLightHolder(Entity entity, Frustum frustum, double x, double y, double z, float partialTicks,
                                          CallbackInfoReturnable<Boolean> cir) {
         if(!cir.getReturnValue() && FlashlightModuleRenderer.needsOffscreenPose(entity)) cir.setReturnValue(true);
     }

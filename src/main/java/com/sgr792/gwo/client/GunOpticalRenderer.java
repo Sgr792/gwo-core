@@ -19,8 +19,8 @@ import com.sgr792.gwo.modular.ModuleTree;
 import com.sgr792.gwo.modular.HybridSightState;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.resources.ResourceLocation;
+import com.sgr792.gwo.client.render.GwoGeometryBatch;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 
 /** Optical capture and deferred decoration submission for the final weapon frame. */
@@ -49,7 +49,7 @@ final class GunOpticalRenderer {
         String reticleNode = ModuleOpticalPolicy.opticalState(module, "reticle_node", renderContext, "tag_reticle_attach");
         String depthNode = ModuleOpticalPolicy.opticalState(module, "reticle_depth_node", renderContext,
                 ModuleOpticalPolicy.opticalState(module, "reticle_plane_node", renderContext, ""));
-        ResourceLocation texture = resource(ModuleOpticalPolicy.opticalState(module, "reticle_texture", renderContext,
+        Identifier texture = resource(ModuleOpticalPolicy.opticalState(module, "reticle_texture", renderContext,
                 module.states().get("reticle_texture")));
         Matrix4f reticle = opticalTransform(model, reticleNode);
         Matrix4f depth = depthNode.isBlank() ? null : opticalTransform(model, depthNode);
@@ -101,7 +101,7 @@ final class GunOpticalRenderer {
                 ModuleOpticalPolicy.opticalFloatState(module, "reticle_emissive_strength", renderContext, 1.5F),
                 ModuleOpticalPolicy.opticalFloatState(module, "reticle_glow_strength", renderContext, 0.0F),
                 ModuleOpticalPolicy.opticalFloatState(module, "reticle_glow_scale", renderContext, 1.8F),model.hasNativePose()
-                        ?new ProjectedReticleFrame.NativeLens(model,lensNode,rearLensNode,renderContext.poseStack().last().pose(),RenderSystem.getProjectionMatrix()):null);
+                        ?new ProjectedReticleFrame.NativeLens(model,lensNode,rearLensNode,renderContext.poseStack().last().pose(),com.sgr792.gwo.client.render.HandProjection.matrix()):null);
     }
 
     static Matrix4f opticalTransform(GltfModelCache.BakedGltfModel model, String name) {
@@ -172,7 +172,7 @@ final class GunOpticalRenderer {
                 ModuleOpticalPolicy.opticalState(module, "rear_lens_node", renderContext, "lens_glass2"));
         String reliefNode = ModuleOpticalPolicy.opticalState(module, "scope_relief_node", renderContext, "scope_relief");
         String reflectionNode = ModuleOpticalPolicy.opticalState(module, "scope_reflection_node", renderContext, "scope_reflection");
-        ResourceLocation reticleTexture = resource(
+        Identifier reticleTexture = resource(
                 ModuleOpticalPolicy.opticalState(module, "reticle_texture", renderContext, ""));
         if (stencilNode.isBlank() || reticleNode.isBlank() || reticleTexture == null) return;
 
@@ -190,7 +190,7 @@ final class GunOpticalRenderer {
         java.util.List<MagnifiedScopePostRenderer.Vertex> stencilVertices = stencilGeometry.vertices();
         if (reticleInfo == null || stencilGeometry.isEmpty()) return;
         Matrix4f modelView = renderContext.poseStack().last().pose();
-        Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
+        Matrix4f projection = com.sgr792.gwo.client.render.HandProjection.matrix();
         MagnifiedScopeOptics.Aperture stencilAperture = stencilGeometry.project(modelView,projection);
         if (!MagnifiedScopeOptics.intersectsViewport(stencilAperture, 0.05F)) return;
         // Virtual depth separates reticle motion from the lens without moving the eye-box mask.
@@ -233,7 +233,7 @@ final class GunOpticalRenderer {
         float reticleAlpha = MagnifiedScopeOptics.reticleAlpha(progress,
                 ModuleOpticalPolicy.opticalFloatState(module, "scope_reticle_fade_start", renderContext, 0.72F),
                 ModuleOpticalPolicy.opticalFloatState(module, "scope_reticle_fade_end", renderContext, 0.94F), eyeBox);
-        if (renderContext.buffers() instanceof MultiBufferSource.BufferSource source) source.endBatch();
+        renderContext.buffers().endBatch();
         float reticleScale = visualState == null ? 1.0F : visualState.reticleScale();
         if ("first".equalsIgnoreCase(module.states().getOrDefault(
                 "scope_reticle_focal_plane", "second"))) {
@@ -245,7 +245,7 @@ final class GunOpticalRenderer {
         float reticleEnergy = (1.0F - (float) Math.exp(-ModuleOpticalPolicy.opticalFloatState(
                 module, "reticle_emissive_strength", renderContext, 1.5F)))
                 / (1.0F - (float) Math.exp(-1.5F));
-        ResourceLocation reflectionTexture = resource(
+        Identifier reflectionTexture = resource(
                 ModuleOpticalPolicy.opticalState(module, "scope_reflection_texture", renderContext, ""));
         float reflectionAlpha = ModuleOpticalPolicy.opticalFloatState(
                 module, "scope_reflection_alpha", renderContext, 0.35F);
@@ -269,8 +269,8 @@ final class GunOpticalRenderer {
                 model.hasNativePose()?stencilGeometry:null));
     }
 
-    private static ResourceLocation resource(String value) {
-        return value == null || value.isBlank() ? null : ResourceLocation.tryParse(value);
+    private static Identifier resource(String value) {
+        return value == null || value.isBlank() ? null : Identifier.tryParse(value);
     }
 
 }

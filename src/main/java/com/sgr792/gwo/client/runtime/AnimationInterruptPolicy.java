@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** Resolves the content-authored action graph. There is intentionally no legacy rule fallback. */
@@ -166,7 +166,7 @@ public final class AnimationInterruptPolicy {
 
     private static GunDefinition definition(RuntimeGunTaskHandler.Task task) {
         ItemStack stack = stack(task);
-        ResourceLocation id = stack == null || stack.isEmpty() ? null : GunData.contentId(stack);
+        Identifier id = stack == null || stack.isEmpty() ? null : GunData.contentId(stack);
         return id == null ? null : WeaponContentRegistry.get(id);
     }
 

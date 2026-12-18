@@ -10,7 +10,10 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.context.ContextKey;
+import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -24,10 +27,25 @@ public final class ThirdPersonPlayerArmPoseApplier {
     private static final Map<UUID, Snapshot> SNAPSHOTS = new HashMap<>();
     private static final Map<UUID, ActivePose> ACTIVE_POSES = new HashMap<>();
 
+    private static final ContextKey<ActivePose> POSE = new ContextKey<>(Identifier.fromNamespaceAndPath("gwo", "arms"));
+
+    public static void extract(LivingEntity entity, AvatarRenderState state) {
+        state.setRenderData(POSE, activePose(entity));
+        var item = state.getMainHandItemStack();
+        if (item.getItem() instanceof ContentWeaponItem && GunData.dualWield(item)) {
+            if (state.leftArmPose == HumanoidModel.ArmPose.ITEM) state.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+            if (state.rightArmPose == HumanoidModel.ArmPose.ITEM) state.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+        }
+    }
+
+    public static void applyAfterSetup(AvatarRenderState state, PlayerModel model) {
+        applyAfterSetup(state.getRenderData(POSE), model, state.yRot, state.xRot);
+    }
+
     private ThirdPersonPlayerArmPoseApplier() {
     }
 
-    public static void apply(UUID playerId, PlayerModel<?> model, GunDefinition.ThirdPersonPoseSettings settings,
+    public static void apply(UUID playerId, AvatarRenderState model, GunDefinition.ThirdPersonPoseSettings settings,
                              float progress) {
         if (playerId == null || model == null || settings == null || !settings.enabled()) return;
         SNAPSHOTS.computeIfAbsent(playerId, ignored -> Snapshot.capture(model));
@@ -37,22 +55,24 @@ public final class ThirdPersonPlayerArmPoseApplier {
         model.leftArmPose = armPose;
     }
 
-    public static void applyAfterSetup(LivingEntity entity, PlayerModel<?> model) {
+    public static void applyAfterSetup(LivingEntity entity, PlayerModel model) {
         applyAfterSetup(entity, model, 0.0F, 0.0F);
     }
 
-    public static void applyAfterSetup(LivingEntity entity, PlayerModel<?> model,
+    public static void applyAfterSetup(LivingEntity entity, PlayerModel model,
                                        float netHeadYaw, float headPitch) {
         if (entity == null || model == null) return;
-        ActivePose activePose = activePose(entity);
+        applyAfterSetup(activePose(entity), model, netHeadYaw, headPitch);
+    }
+
+    private static void applyAfterSetup(ActivePose activePose, PlayerModel model, float netHeadYaw, float headPitch) {
         if (activePose == null) return;
         applyArm(model.rightArm, activePose.settings().rightArm(), activePose.progress(), netHeadYaw, headPitch);
         applyArm(model.leftArm, activePose.settings().leftArm(), activePose.progress(), netHeadYaw, headPitch);
-        copyArmPoseToSleeve(model.rightArm, model.rightSleeve);
-        copyArmPoseToSleeve(model.leftArm, model.leftSleeve);
+        // In 26.4 the sleeves are children of the arms and inherit their full transform.
     }
 
-    public static void restore(UUID playerId, PlayerModel<?> model) {
+    public static void restore(UUID playerId, AvatarRenderState model) {
         if (playerId == null || model == null) return;
         ACTIVE_POSES.remove(playerId);
         Snapshot snapshot = SNAPSHOTS.remove(playerId);
@@ -110,10 +130,6 @@ public final class ThirdPersonPlayerArmPoseApplier {
         arm.zRot *= remaining;
     }
 
-    static void copyArmPoseToSleeve(ModelPart arm, ModelPart sleeve) {
-        sleeve.copyFrom(arm);
-    }
-
     private static ActivePose activePose(LivingEntity entity) {
         ActivePose activePose = ACTIVE_POSES.get(entity.getUUID());
         if (activePose != null) return activePose;
@@ -148,11 +164,11 @@ public final class ThirdPersonPlayerArmPoseApplier {
     }
 
     private record Snapshot(HumanoidModel.ArmPose rightArmPose, HumanoidModel.ArmPose leftArmPose) {
-        private static Snapshot capture(PlayerModel<?> model) {
+        private static Snapshot capture(AvatarRenderState model) {
             return new Snapshot(model.rightArmPose, model.leftArmPose);
         }
 
-        private void restore(PlayerModel<?> model) {
+        private void restore(AvatarRenderState model) {
             model.rightArmPose = rightArmPose;
             model.leftArmPose = leftArmPose;
         }

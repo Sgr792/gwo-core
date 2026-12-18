@@ -1,17 +1,11 @@
 package com.sgr792.gwo.mixin;
 
-import com.sgr792.gwo.client.render.IrisExtendRT;
 import com.sgr792.gwo.compat.IrisCompatLog;
 import java.lang.reflect.Field;
-import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GL30;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.Coerce;
@@ -95,7 +89,7 @@ public abstract class GwoIrisShaderCompatMixin {
         if (fragmentKey != null) {
             String patchedFragment = shaders.get(fragmentKey);
             if (firstPerson) {
-                patchedFragment = patchFirstPersonFragmentShader(patchedFragment);
+                // The direct hand pipeline now owns the emission attachment.
                 patchedFragment = patchOpticalMaterialFragmentShader(patchedFragment);
             }
             patchedFragment = patchEmissiveFragmentShader(patchedFragment);
@@ -227,68 +221,6 @@ public abstract class GwoIrisShaderCompatMixin {
             uniforms.append("out float gwoMuzzleLightContribution;\n");
         }
         return uniforms.toString();
-    }
-
-    private static String patchFirstPersonFragmentShader(String source) {
-        if (source == null) {
-            return "";
-        }
-        if (source.contains("gwoMuzzleLightContributions")) {
-            Matcher matcher = Pattern.compile("layout\\s*\\(\\s*location\\s*=\\s*(\\d+)\\s*\\)\\s*out\\s+vec4\\s+gwoMuzzleLightContributions\\s*;")
-                    .matcher(source);
-            int muzzleLocation = matcher.find() ? Integer.parseInt(matcher.group(1)) : -1;
-            IrisExtendRT.updateAttachmentLayout(muzzleLocation);
-            return source;
-        }
-        int maxDrawBuffers = GL11.glGetInteger(GL20.GL_MAX_DRAW_BUFFERS);
-        int maxColorAttachments = GL11.glGetInteger(GL30.GL_MAX_COLOR_ATTACHMENTS);
-        int maxMrt = Math.min(maxDrawBuffers, maxColorAttachments);
-        Set<Integer> usedLocations = new HashSet<>();
-        Matcher locMatcher = Pattern.compile("layout\\s*\\(\\s*location\\s*=\\s*(\\d+)\\s*\\)\\s*out\\s+\\w+")
-                .matcher(source);
-        while (locMatcher.find()) {
-            usedLocations.add(Integer.parseInt(locMatcher.group(1)));
-        }
-        int chosenLocation = -1;
-        for (int i = 0; i < maxMrt; i++) {
-            if (!usedLocations.contains(i)) {
-                chosenLocation = i;
-                break;
-            }
-        }
-        if (chosenLocation == -1) {
-            IrisExtendRT.updateAttachmentLayout(-1);
-            return source;
-        }
-        IrisExtendRT.updateAttachmentLayout(chosenLocation);
-        String layout = "layout(location = " + chosenLocation + ") out vec4 gwoMuzzleLightContributions;";
-        String inDecl = "in float gwoMuzzleLightContribution;";
-        String code = "gwoMuzzleLightContributions = vec4(gwoMuzzleLightContribution, 0.0, 0.0, 0.0);";
-        StringBuilder builder = new StringBuilder(source);
-        int insertLayoutPos = builder.indexOf("out ");
-        if (insertLayoutPos != -1) {
-            while (insertLayoutPos > 0 && builder.charAt(insertLayoutPos - 1) != '\n') {
-                insertLayoutPos--;
-            }
-            builder.insert(insertLayoutPos, layout + "\n");
-        } else {
-            int mainPos = builder.indexOf("void main");
-            builder.insert(Math.max(mainPos, 0), layout + "\n");
-        }
-        int inInsertPos = builder.indexOf(layout) + layout.length() + 1;
-        builder.insert(inInsertPos, inDecl + "\n");
-        int mainPos = builder.indexOf("void main");
-        if (mainPos != -1) {
-            int bracePos = builder.indexOf("{", mainPos);
-            if (bracePos != -1) {
-                int insertCodePos = bracePos + 1;
-                while (insertCodePos < builder.length() && Character.isWhitespace(builder.charAt(insertCodePos))) {
-                    insertCodePos++;
-                }
-                builder.insert(insertCodePos, code + "\n");
-            }
-        }
-        return builder.toString();
     }
 
     private static String patchMaterialAlphaFragmentShader(String source) {

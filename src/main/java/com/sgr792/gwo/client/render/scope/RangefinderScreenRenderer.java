@@ -1,21 +1,18 @@
 package com.sgr792.gwo.client.render.scope;
 
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.sgr792.gwo.client.GltfModelCache;
 import com.sgr792.gwo.client.render.context.GunRenderContext;
 import com.sgr792.gwo.compat.IrisCompat;
 import com.sgr792.gwo.content.GunDefinition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.util.LightCoordsUtil;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /** Renders fitted, depth-tested instrument text on the authored screen plane. */
 public final class RangefinderScreenRenderer {
-    private static final ByteBufferBuilder BUFFER = new ByteBufferBuilder(4096);
     private RangefinderScreenRenderer() {}
 
     public static void render(GunDefinition.ModuleDefinition module, GltfModelCache.BakedGltfModel model,
@@ -25,7 +22,7 @@ public final class RangefinderScreenRenderer {
         if (model.hasNativePose()) {
             var draw = com.sgr792.gwo.client.render.gpu.NativeModelDraw.get(model);
             com.sgr792.gwo.client.render.charm.NativeNameplateText.renderScreen(model, draw.restPose(),
-                    context.poseStack().last().pose(), LightTexture.FULL_BRIGHT, node,
+                    context.poseStack().last().pose(), LightCoordsUtil.FULL_BRIGHT, node,
                     RangefinderClient.displayText(module, context),
                     module.states().getOrDefault("rangefinder_screen_right", "+z"),
                     module.states().getOrDefault("rangefinder_screen_down", "-y"));
@@ -66,9 +63,7 @@ public final class RangefinderScreenRenderer {
         try {
             pose.mulPose(surface);
             pose.scale(scale, scale, scale);
-            MultiBufferSource.BufferSource buffers = MultiBufferSource.immediate(BUFFER);
-            RangefinderDisplay.draw(font, text, pose.last().pose(), buffers, LightTexture.FULL_BRIGHT);
-            buffers.endBatch();
+            RangefinderDisplay.draw(font, text, pose.last().pose(), context.buffers(), LightCoordsUtil.FULL_BRIGHT);
         } finally {
             pose.popPose();
         }

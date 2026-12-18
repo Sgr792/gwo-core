@@ -6,7 +6,7 @@ import com.sgr792.gwo.content.GunDefinition;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public final class GunRenderObjectCache {
     private static final int MAX_ENTRIES = 64;
@@ -24,7 +24,7 @@ public final class GunRenderObjectCache {
     public static GunRenderObject get(GunDefinition definition,
                                       ClientModuleTreeCache.Snapshot moduleSnapshot,
                                       GltfModelCache.BakedGltfModel model,
-                                      ResourceLocation fallbackTexture,
+                                      Identifier fallbackTexture,
                                       Runnable onBuild) {
         return get(definition, moduleSnapshot, model, fallbackTexture, "", onBuild);
     }
@@ -32,7 +32,7 @@ public final class GunRenderObjectCache {
     public static GunRenderObject get(GunDefinition definition,
                                       ClientModuleTreeCache.Snapshot moduleSnapshot,
                                       GltfModelCache.BakedGltfModel model,
-                                      ResourceLocation fallbackTexture,
+                                      Identifier fallbackTexture,
                                       String armProfileKey,
                                       Runnable onBuild) {
         return get(definition, moduleSnapshot, model, fallbackTexture, armProfileKey, "", "", onBuild);
@@ -41,7 +41,7 @@ public final class GunRenderObjectCache {
     public static GunRenderObject get(GunDefinition definition,
                                       ClientModuleTreeCache.Snapshot moduleSnapshot,
                                       GltfModelCache.BakedGltfModel model,
-                                      ResourceLocation fallbackTexture,
+                                      Identifier fallbackTexture,
                                       String armProfileKey,
                                       String itemIdentity,
                                       String shaderPackState,
@@ -88,7 +88,7 @@ public final class GunRenderObjectCache {
                        String moduleSignature,
                        String itemIdentity,
                        GltfModelCache.BakedGltfModel model,
-                       ResourceLocation fallbackTexture,
+                       Identifier fallbackTexture,
                        String armProfileKey,
                        String shaderPackState,
                        long resourceReloadVersion) {

@@ -1,7 +1,8 @@
 package com.sgr792.gwo.client.render.charm;
+
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import com.sgr792.gwo.content.ModuleStateValues;
 
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.sgr792.gwo.client.GltfModelCache;
 import com.sgr792.gwo.client.render.context.GunRenderContext;
@@ -14,9 +15,8 @@ import java.util.Set;
 import java.util.function.BiPredicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -24,13 +24,12 @@ import org.joml.Vector4f;
 /** Submits player-skin head meshes and generated name text for avatar charms. */
 public final class PlayerAvatarRenderer {
     private static final Matrix4f IDENTITY_MATRIX = new Matrix4f();
-    private static final ByteBufferBuilder NAME_BUFFER = new ByteBufferBuilder(4096);
 
     private PlayerAvatarRenderer() {}
 
     public static void clearNativeText() {
         if (com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) NativeNameplateText.clear();
-        else com.mojang.blaze3d.systems.RenderSystem.recordRenderCall(NativeNameplateText::clear);
+        else net.minecraft.client.Minecraft.getInstance().execute(NativeNameplateText::clear);
     }
 
     public static void render(GunDefinition.ModuleDefinition module,
@@ -57,7 +56,7 @@ public final class PlayerAvatarRenderer {
             if (bonePose != null && bonePose.sampler() != null) root.mul(bonePose.anchorCorrection());
             var pose = bonePose == null ? com.sgr792.gwo.client.render.gpu.NativeModelDraw.get(model).restPose() : bonePose.nativePose();
             int light = Boolean.parseBoolean(module.states().getOrDefault("player_avatar_name_emissive", "true"))
-                    ? LightTexture.FULL_BRIGHT : context.packedLight();
+                    ? LightCoordsUtil.FULL_BRIGHT : context.packedLight();
             NativeNameplateText.render(model, pose, root, light,
                     (bone, mesh) -> PlayerAvatarSurfaceResolver.surface(module, bone, mesh) == PlayerAvatarSurfaceResolver.Surface.NAME,
                     name, floatState(module, "player_avatar_name_scale", 1.0F));
@@ -84,12 +83,9 @@ public final class PlayerAvatarRenderer {
         poseStack.scale(scale, scale, scale);
         int light = Boolean.parseBoolean(module.states().getOrDefault(
                 "player_avatar_name_emissive", "true"))
-                ? LightTexture.FULL_BRIGHT : context.packedLight();
-        MultiBufferSource.BufferSource nameBuffers = MultiBufferSource.immediate(NAME_BUFFER);
-        font.drawInBatch(name, -font.width(name) * 0.5F, -font.lineHeight * 0.5F,
-                0xFFFFFFFF, false, poseStack.last().pose(), nameBuffers,
-                Font.DisplayMode.NORMAL, 0, light);
-        nameBuffers.endBatch();
+                ? LightCoordsUtil.FULL_BRIGHT : context.packedLight();
+        context.buffers().submitText(poseStack.last().pose(), name, -font.width(name) * 0.5F,
+                -font.lineHeight * 0.5F, 0xFFFFFFFF, light);
         poseStack.popPose();
     }
 
@@ -117,7 +113,7 @@ public final class PlayerAvatarRenderer {
                     (boneName, meshName) -> visible.test(boneName, meshName)
                             && PlayerAvatarSurfaceResolver.surface(module, boneName, meshName)
                             == PlayerAvatarSurfaceResolver.Surface.HEAD,
-                    RenderType.entityCutoutNoCull(material.diffuse()));
+                    RenderTypes.entityCutout(material.diffuse()));
         }
     }
 

@@ -27,23 +27,23 @@ import java.util.Locale;
 import java.util.function.ToIntFunction;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
 
 /** Owns registration and rendering of GWO HUD layers. */
 public final class GunHudEventHandler {
-    private static final ResourceLocation HUD_SWITCH_SEMI = ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier HUD_SWITCH_SEMI = Identifier.fromNamespaceAndPath(
             GwoMod.MOD_ID, "gui/hud/fire_mode_semi");
-    private static final ResourceLocation HUD_SWITCH_BURST = ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier HUD_SWITCH_BURST = Identifier.fromNamespaceAndPath(
             GwoMod.MOD_ID, "gui/hud/fire_mode_burst");
-    private static final ResourceLocation HUD_SWITCH_AUTO = ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier HUD_SWITCH_AUTO = Identifier.fromNamespaceAndPath(
             GwoMod.MOD_ID, "gui/hud/fire_mode_auto");
-    private static final ResourceLocation HUD_CANTED_AIM = ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier HUD_CANTED_AIM = Identifier.fromNamespaceAndPath(
             GwoMod.MOD_ID, "gui/hud/aim_canted");
-    private static final ResourceLocation HUD_NORMAL_AIM = ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier HUD_NORMAL_AIM = Identifier.fromNamespaceAndPath(
             GwoMod.MOD_ID, "gui/hud/aim_standard");
     private static final float HUD_INACTIVE_BRIGHTNESS = 0.55F;
 
@@ -64,7 +64,7 @@ public final class GunHudEventHandler {
         if (staticModeSprites == null) {
             staticModeSprites = true;
             for (var id : List.of(HUD_SWITCH_SEMI, HUD_SWITCH_BURST, HUD_SWITCH_AUTO, HUD_CANTED_AIM, HUD_NORMAL_AIM)) {
-                if (minecraft.getGuiSprites().getSprite(id).contents().getUniqueFrames().limit(2).count() > 1) {
+                if (minecraft.getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.GUI).getSprite(id).contents().getUniqueFrames().size() > 1) {
                     staticModeSprites = false;
                     break;
                 }
@@ -82,53 +82,53 @@ public final class GunHudEventHandler {
     private GunHudEventHandler() {
     }
 
-    public static void register(RegisterGuiLayersEvent event, GltfGunRenderer renderer,
+    public static void register(RegisterHudLayersEvent event, GltfGunRenderer renderer,
                                 KeyMapping cycleMode, KeyMapping tacticalStance) {
-        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "projected_reticle"),
-                (graphics, partialTick) -> ProjectedReticleFrame.render(
-                        graphics, Minecraft.getInstance(), partialTick.getGameTimeDeltaPartialTick(false)));
-        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "gun_hud"),
-                (graphics, partialTick) -> {
+        event.registerAboveAll(Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "projected_reticle"),
+                graphics -> ProjectedReticleFrame.render(
+                        graphics, Minecraft.getInstance(), graphics.partialTicks()));
+        event.registerAboveAll(Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "gun_hud"),
+                graphics -> {
                     Minecraft minecraft = Minecraft.getInstance();
-                    if (minecraft.player == null || minecraft.options.hideGui) return;
+                    if (minecraft.player == null || minecraft.gui.hud.isHidden()) return;
                     ItemStack gun = minecraft.player.getMainHandItem();
                     IGunView view = GunViews.view(gun);
                     if (view == null || view.contentId(gun) == null) return;
                     renderGunHud(graphics, minecraft, view, gun, renderer, cycleMode, tacticalStance);
                     var hint = BlockInteractionHint.message(minecraft);
                     if (hint != null) {
-                        graphics.drawCenteredString(minecraft.font, hint, graphics.guiWidth() / 2,
+                        graphics.centeredText(minecraft.font, hint, graphics.guiWidth() / 2,
                                 graphics.guiHeight() / 2 + 18, 0xFFFFFFFF);
                     }
                 });
-        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "gun_crosshair_dot"),
-                (graphics, partialTick) -> {
+        event.registerAboveAll(Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "gun_crosshair_dot"),
+                graphics -> {
                     Minecraft minecraft = Minecraft.getInstance();
-                    if (minecraft.player == null || minecraft.options.hideGui) return;
+                    if (minecraft.player == null || minecraft.gui.hud.isHidden()) return;
                     ItemStack gun = minecraft.player.getMainHandItem();
                     if (!(gun.getItem() instanceof ContentWeaponItem) || GunData.contentId(gun) == null) return;
                     GunDefinition definition = WeaponContentRegistry.get(GunData.contentId(gun));
                     DynamicCrosshairHud.render(graphics, minecraft, gun, definition,
-                            partialTick.getGameTimeDeltaPartialTick(false));
+                            graphics.partialTicks());
                 });
-        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "hit_marker"),
-                (graphics, partialTick) -> {
+        event.registerAboveAll(Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "hit_marker"),
+                graphics -> {
                     Minecraft minecraft = Minecraft.getInstance();
-                    if (!minecraft.options.hideGui) HitMarkerHud.render(graphics);
+                    if (!minecraft.gui.hud.isHidden()) HitMarkerHud.render(graphics);
                 });
-        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "armor_plates"),
-                (graphics, partialTick) -> {
+        event.registerAboveAll(Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "armor_plates"),
+                graphics -> {
                     Minecraft minecraft = Minecraft.getInstance();
-                    if (minecraft.player == null || minecraft.options.hideGui) return;
+                    if (minecraft.player == null || minecraft.gui.hud.isHidden()) return;
                     float points = com.sgr792.gwo.client.armor.ClientArmorPlateController.points();
                     com.sgr792.gwo.client.armor.ArmorPlateHud.render(graphics, minecraft, points);
                 });
-        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(GwoMod.MOD_ID, "target_reading"),
-                (graphics, partialTick) -> TargetReadingHud.render(graphics));
+        event.registerAboveAll(Identifier.fromNamespaceAndPath(GwoMod.MOD_ID, "target_reading"),
+                graphics -> TargetReadingHud.render(graphics));
 
     }
 
-    private static void renderGunHud(GuiGraphics graphics, Minecraft minecraft, IGunView view,
+    private static void renderGunHud(GuiGraphicsExtractor graphics, Minecraft minecraft, IGunView view,
                                      ItemStack gun, GltfGunRenderer renderer,
                                      KeyMapping cycleMode, KeyMapping tacticalStance) {
         GunDefinition definition = view.definition(gun);
@@ -137,10 +137,11 @@ public final class GunHudEventHandler {
         int ammo = melee ? 0 : dual ? ClientDualAmmoPrediction.ammo(gun, WeaponHand.LEFT) : ClientAmmoPrediction.ammo(gun);
         int rightAmmo = dual ? ClientDualAmmoPrediction.ammo(gun, WeaponHand.RIGHT) : 0;
         int reserve = melee ? 0 : clientReserveAmmo(gun);
-        Runnable draw = () -> drawWeaponPanel(graphics, minecraft, view, gun, renderer, cycleMode, tacticalStance,
+        java.util.function.Consumer<GuiGraphicsExtractor> draw = target -> drawWeaponPanel(target, minecraft, view, gun, renderer, cycleMode, tacticalStance,
                 definition, ammo, rightAmmo, reserve);
         // Keep the dual magazine text's fractional scale in its original font batch.
-        Runnable layer = dual ? draw : () -> HudPanelBatch.managed(graphics, draw);
+        java.util.function.Consumer<GuiGraphicsExtractor> layer = dual ? draw
+                : target -> HudPanelBatch.managed(target, () -> draw.accept(target));
         if (dual || melee || !iconDrawn || !modeSpritesAreStatic(minecraft)) {
             CachedHudPanel.WEAPON.invalidate();
         } else {
@@ -154,10 +155,10 @@ public final class GunHudEventHandler {
             if (CachedHudPanel.WEAPON.drawIfStable(graphics, state,
                     () -> panelBounds(graphics, minecraft, cycleMode, tacticalStance), layer)) return;
         }
-        layer.run();
+        layer.accept(graphics);
     }
 
-    private static CachedHudPanel.Bounds panelBounds(GuiGraphics graphics, Minecraft minecraft,
+    private static CachedHudPanel.Bounds panelBounds(GuiGraphicsExtractor graphics, Minecraft minecraft,
                                                       KeyMapping cycleMode, KeyMapping stance) {
         var window = minecraft.getWindow();
         var layout = GunHudLayout.forWindow(window.getWidth(), window.getHeight(), window.getGuiScale());
@@ -168,27 +169,27 @@ public final class GunHudEventHandler {
         return new CachedHudPanel.Bounds(left, layout.y() - 2, graphics.guiWidth() + 1, graphics.guiHeight() + 1);
     }
 
-    private static void drawWeaponPanel(GuiGraphics graphics, Minecraft minecraft, IGunView view,
+    private static void drawWeaponPanel(GuiGraphicsExtractor graphics, Minecraft minecraft, IGunView view,
                                         ItemStack gun, GltfGunRenderer renderer,
                                         KeyMapping cycleMode, KeyMapping tacticalStance, GunDefinition definition,
                                         int ammo, int rightAmmo, int reserveAmmo) {
         var window = minecraft.getWindow();
         GunHudLayout layout = GunHudLayout.forWindow(window.getWidth(), window.getHeight(),
                 window.getGuiScale());
-        graphics.pose().pushPose();
-        graphics.pose().translate(layout.x(), layout.y(), 0.0F);
-        graphics.pose().scale(layout.scale(), layout.scale(), 1.0F);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(layout.x(), layout.y());
+        graphics.pose().scale(layout.scale(), layout.scale());
         boolean panelVisible;
         try {
             panelVisible = renderGunHudPanel(graphics, minecraft, view, gun, renderer, cycleMode, tacticalStance,
                     definition, ammo, rightAmmo, reserveAmmo);
         } finally {
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
         if (panelVisible) GwoVersionOverlay.draw(graphics, minecraft, layout.scale());
     }
 
-    private static boolean renderGunHudPanel(GuiGraphics graphics, Minecraft minecraft, IGunView view,
+    private static boolean renderGunHudPanel(GuiGraphicsExtractor graphics, Minecraft minecraft, IGunView view,
                                           ItemStack gun, GltfGunRenderer renderer,
                                           KeyMapping cycleMode, KeyMapping tacticalStance, GunDefinition definition,
                                           int ammo, int rightAmmo, int reserveAmmo) {
@@ -210,7 +211,6 @@ public final class GunHudEventHandler {
         if (definition != null && definition.isMeleeWeapon()) return iconVisible;
 
         PANEL_BATCH.begin();
-        RenderSystem.enableBlend();
         boolean dual = definition != null && definition.dualWield();
         String ammoText = dual ? ammo + " | " + rightAmmo : Integer.toString(ammo);
         queueAmmoText(PANEL_BATCH, ammoText, reserveText(reserveAmmo), dual,
@@ -225,11 +225,10 @@ public final class GunHudEventHandler {
         } else {
             PANEL_BATCH.draw(graphics, minecraft.font);
         }
-        RenderSystem.disableBlend();
         return true;
     }
 
-    private static void renderWeaponModeHud(GuiGraphics graphics, Minecraft minecraft, IGunView view,
+    private static void renderWeaponModeHud(GuiGraphicsExtractor graphics, Minecraft minecraft, IGunView view,
                                             ItemStack gun, int centerX, int y,
                                             KeyMapping cycleMode, KeyMapping tacticalStance) {
 
@@ -259,7 +258,7 @@ public final class GunHudEventHandler {
         return 9 + 6 + 11 + 13;
     }
 
-    private static void renderFireModeHud(GuiGraphics graphics, Minecraft minecraft, IGunView view,
+    private static void renderFireModeHud(GuiGraphicsExtractor graphics, Minecraft minecraft, IGunView view,
                                           ItemStack gun, List<FireMode> modes, int x, int y,
                                           KeyMapping cycleMode) {
         FireMode selected = view.getFireMode(gun);
@@ -291,7 +290,7 @@ public final class GunHudEventHandler {
                 selectedIconX + iconSize - 1, iconY + iconSize + 2, 0xFFFFFFFF);
     }
 
-    private static void renderTacticalStanceHud(GuiGraphics graphics, Minecraft minecraft,
+    private static void renderTacticalStanceHud(GuiGraphicsExtractor graphics, Minecraft minecraft,
                                                 ItemStack gun,
                                                 TacticalStanceEligibility.Result eligibility,
                                                 int x, int y, KeyMapping tacticalStance) {
@@ -313,7 +312,7 @@ public final class GunHudEventHandler {
                 false);
 
         int iconX = x + keySize + 6;
-        ResourceLocation[] icons = {HUD_NORMAL_AIM, HUD_CANTED_AIM};
+        Identifier[] icons = {HUD_NORMAL_AIM, HUD_CANTED_AIM};
         int selectedIndex = selected ? 1 : 0;
         int inactiveIndex = 1 - selectedIndex;
         MODE_ICONS.add(icons[inactiveIndex], iconX + inactiveIndex * spacing, y, iconSize, false);
@@ -339,7 +338,7 @@ public final class GunHudEventHandler {
 
     private static java.lang.ref.WeakReference<LocalPlayer> reservePlayer = new java.lang.ref.WeakReference<>(null);
     private static int reserveTick, reserveInventoryRevision, reserveRounds;
-    private static ResourceLocation reserveAmmoId;
+    private static Identifier reserveAmmoId;
 
     private static int clientReserveAmmo(ItemStack gun) {
 
@@ -351,7 +350,7 @@ public final class GunHudEventHandler {
                 gun.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
                         net.minecraft.world.item.component.CustomData.EMPTY),
                 definition, () -> GunAmmoResolver.policy(gun, definition));
-        ResourceLocation ammoId = GunAmmoResolver.reloadAmmoWithPolicy(gun, policy);
+        Identifier ammoId = GunAmmoResolver.reloadAmmoWithPolicy(gun, policy);
         int revision = player.getInventory().getTimesChanged();
         if (reservePlayer.get() != player || reserveTick != player.tickCount || reserveInventoryRevision != revision
                 || !java.util.Objects.equals(reserveAmmoId, ammoId)) {
@@ -365,7 +364,7 @@ public final class GunHudEventHandler {
 
     }
 
-    private static void fillRoundedRect(GuiGraphics graphics, int x, int y, int width, int height,
+    private static void fillRoundedRect(GuiGraphicsExtractor graphics, int x, int y, int width, int height,
                                         int radius, int color) {
         PANEL_BATCH.fill(graphics, x + radius, y, x + width - radius, y + height, color);
         PANEL_BATCH.fill(graphics, x, y + radius, x + width, y + height - radius, color);
@@ -399,7 +398,7 @@ public final class GunHudEventHandler {
                 reserveScale, 0xFFD8D8D8, false);
     }
 
-    private static ResourceLocation fireModeIcon(FireMode mode) {
+    private static Identifier fireModeIcon(FireMode mode) {
         return switch (mode) {
             case AUTO -> HUD_SWITCH_AUTO;
             case BURST -> HUD_SWITCH_BURST;

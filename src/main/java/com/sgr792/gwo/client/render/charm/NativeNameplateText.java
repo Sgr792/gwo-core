@@ -8,7 +8,8 @@ import com.sgr792.gwo.client.render.scope.RangefinderDisplay;
 import com.sgr792.gwo.media.RuntimePose;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.RenderType;
+import com.mojang.renderpearl.backend.opengl.GlTextureView;
+import net.minecraft.client.gui.font.TextRenderable;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.*;
 import java.util.*;
@@ -65,11 +66,20 @@ public final class NativeNameplateText {
             BiPredicate<String,String> surface,String text,float scale,int right,int down,int rgba) {
         if(text.length()>1024)throw new IllegalArgumentException("Surface text exceeds glyph budget");
         Font font=Minecraft.getInstance().font;
-        Map<RenderType,Glyphs> groups=new LinkedHashMap<>();
-        if (right != 0) RangefinderDisplay.draw(font,text,new Matrix4f(),
-                type->groups.computeIfAbsent(type,ignored->new Glyphs()),light);
-        else font.drawInBatch(text,-font.width(text)*.5F,-font.lineHeight*.5F,0xFFFFFFFF,false,new Matrix4f(),
-                type->groups.computeIfAbsent(type,ignored->new Glyphs()),Font.DisplayMode.NORMAL,0,light);
+        var game = Minecraft.getInstance().gameRenderer;
+        if (!(game.lightmap() instanceof GlTextureView lightmap))
+            throw new IllegalStateException("The legacy signed-text JNI backend requires an OpenGL context");
+        Map<GlTextureView,Glyphs> groups=new LinkedHashMap<>();
+        RangefinderDisplay.TextSink sink = (matrix, message, x, y, color, packed) ->
+                font.prepareText(message, x, y, color, false, 0).visit(new Font.GlyphVisitor() {
+                    @Override public void acceptRenderable(TextRenderable part) {
+                        if (!(part.textureView() instanceof GlTextureView atlas))
+                            throw new IllegalStateException("Expected native GL glyph atlas");
+                        part.render(matrix, groups.computeIfAbsent(atlas, ignored -> new Glyphs()), packed, false);
+                    }
+                });
+        if (right != 0) RangefinderDisplay.layout(font,text,new Matrix4f(),sink,light);
+        else sink.submitText(new Matrix4f(),text,-font.width(text)*.5F,-font.lineHeight*.5F,0xFFFFFFFF,light);
         if(groups.isEmpty())return;
         if(program==0)program=createProgram();
         int oldProgram=GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
@@ -78,21 +88,21 @@ public final class NativeNameplateText {
         for(int i=0;i<2;i++){GL13.glActiveTexture(GL13.GL_TEXTURE0+i*2);previousTextures[i]=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);}
         try {
             for(var entry:groups.entrySet()) {
-                RenderType type=entry.getKey();type.setupRenderState();
-                try {
+                int atlas = entry.getKey().glId();
+                {
                     GL20.glUseProgram(program);
                     GL20.glUniform4f(GL20.glGetUniformLocation(program,"Tint"),((rgba>>>16)&255)/255f,((rgba>>>8)&255)/255f,(rgba&255)/255f,((rgba>>>24)&255)/255f);
-                    GL20.glUniformMatrix4fv(GL20.glGetUniformLocation(program,"Projection"),false,RenderSystem.getProjectionMatrix().get(new float[16]));
-                    GL20.glUniformMatrix4fv(GL20.glGetUniformLocation(program,"View"),false,RenderSystem.getModelViewMatrix().get(new float[16]));
+                    GL20.glUniformMatrix4fv(GL20.glGetUniformLocation(program,"Projection"),false,game.gameRenderState().levelRenderState.cameraRenderState.projectionMatrix.get(new float[16]));
+                    GL20.glUniformMatrix4fv(GL20.glGetUniformLocation(program,"View"),false,RenderSystem.getModelViewMatrixCopy().get(new float[16]));
                     for(int unit:new int[]{0,2}) {
-                        GL13.glActiveTexture(GL13.GL_TEXTURE0+unit);GL11.glBindTexture(GL11.GL_TEXTURE_2D,RenderSystem.getShaderTexture(unit));
+                        GL13.glActiveTexture(GL13.GL_TEXTURE0+unit);GL11.glBindTexture(GL11.GL_TEXTURE_2D,unit == 0 ? atlas : lightmap.glId());
                         GL20.glUniform1i(GL20.glGetUniformLocation(program,"Sampler"+unit),unit);
                     }
                     if(right==0)NativeModelDraw.get(model).drawNameGlyphs(pose,root,light,surface,entry.getValue().triangles(),
                             Math.max(1,font.width(text)),Math.max(1,font.lineHeight),scale);
                     else NativeModelDraw.get(model).drawScreenGlyphs(pose,root,light,surface,entry.getValue().triangles(),
                             RangefinderDisplay.WIDTH,RangefinderDisplay.HEIGHT,right,down);
-                } finally {type.clearRenderState();}
+                }
             }
         } finally {
             GL20.glUseProgram(oldProgram);
@@ -122,6 +132,9 @@ public final class NativeNameplateText {
         public VertexConsumer addVertex(float x,float y,float z){current=new float[]{x,y,0,0};vertices.add(current);return this;}
         public VertexConsumer setUv(float u,float v){current[2]=u;current[3]=v;return this;}
         public VertexConsumer setColor(int r,int g,int b,int a){return this;}
+        public VertexConsumer setColor(int color){return this;}
+        public VertexConsumer setLineWidth(float width){return this;}
+        public VertexConsumer setUv3(float u,float v){return this;}
         public VertexConsumer setUv1(int u,int v){return this;}
         public VertexConsumer setUv2(int u,int v){return this;}
         public VertexConsumer setNormal(float x,float y,float z){return this;}

@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public final class ModuleVisualState {
     public static final ModuleVisualState EMPTY = new ModuleVisualState(
@@ -61,7 +61,7 @@ public final class ModuleVisualState {
         String reticlePrefix = visualStates.getOrDefault("reticle_mesh_prefix", "reticle_");
         String lens = visualStates.getOrDefault("lens_node", "");
         String lensHide = visualStates.getOrDefault("lens_hide_node", "tag_lense_hide");
-        ResourceLocation reticleTexture = reticleTexture(module);
+        Identifier reticleTexture = reticleTexture(module);
         GltfRenderMaterial reticleMaterial = reticleTexture == null ? baseMaterial : GltfRenderMaterial.of(reticleTexture);
         if (reticleMaterial != null) {
             reticleMaterial = reticleMaterial.withEmissiveStrength(reticleEmissiveStrength(module));
@@ -272,9 +272,9 @@ public final class ModuleVisualState {
         }
     }
 
-    private static ResourceLocation reticleTexture(GunDefinition.ModuleDefinition module) {
+    private static Identifier reticleTexture(GunDefinition.ModuleDefinition module) {
         String value = defaultOpticalState(module, "reticle_texture");
-        return value == null || value.isBlank() ? null : ResourceLocation.tryParse(value);
+        return value == null || value.isBlank() ? null : Identifier.tryParse(value);
     }
 
     private static float reticleEmissiveStrength(GunDefinition.ModuleDefinition module) {

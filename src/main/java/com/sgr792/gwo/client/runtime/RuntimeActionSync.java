@@ -5,7 +5,6 @@ import com.sgr792.gwo.network.ModPayloads.ActionStateSnapshotPayload;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Synchronizes action instance, phase and normalized progress without granting client authority. */
 public final class RuntimeActionSync implements RuntimeGunTaskHandler.LifecycleListener {
@@ -40,7 +39,7 @@ public final class RuntimeActionSync implements RuntimeGunTaskHandler.LifecycleL
             case COMPLETED -> ActionStatePayload.COMPLETED;
             case CANCELED -> ActionStatePayload.CANCELED;
         };
-        PacketDistributor.sendToServer(new ActionStatePayload(snapshot.identityId(), snapshot.instanceId(),
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ActionStatePayload(snapshot.identityId(), snapshot.instanceId(),
                 nextSequence(), snapshot.actionId(), snapshot.state(), snapshot.phase(), snapshot.progress(), status));
         if (status == ActionStatePayload.COMPLETED || status == ActionStatePayload.CANCELED) {
             lastUpdateMs.remove(snapshot.instanceId());

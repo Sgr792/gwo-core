@@ -1,6 +1,6 @@
 package com.sgr792.gwo.client.gui;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** Original black/gray and orange/gold palette; existing layouts own geometry and interaction. */
 final class RefitUiStyle {
@@ -57,14 +57,14 @@ final class RefitUiStyle {
 
     private RefitUiStyle() {}
 
-    static void outline(GuiGraphics graphics, int x, int y, int right, int bottom, int color) {
+    static void outline(GuiGraphicsExtractor graphics, int x, int y, int right, int bottom, int color) {
         graphics.fill(x, y, right, y + 1, color);
         graphics.fill(x, bottom - 1, right, bottom, color);
         graphics.fill(x, y, x + 1, bottom, color);
         graphics.fill(right - 1, y, right, bottom, color);
     }
 
-    static void surface(GuiGraphics graphics, int x, int y, int right, int bottom,
+    static void surface(GuiGraphicsExtractor graphics, int x, int y, int right, int bottom,
                         boolean enabled, boolean selected, boolean hover) {
         graphics.fill(x, y, right, bottom,
                 !enabled ? SURFACE_DISABLED : selected ? SURFACE_SELECTED : hover ? BUTTON_HOVER : BUTTON);
@@ -72,7 +72,7 @@ final class RefitUiStyle {
                 !enabled ? BORDER_DISABLED : selected ? ACCENT : hover ? NEUTRAL_BORDER : BUTTON_BORDER);
     }
 
-    static void installedSurface(GuiGraphics graphics, int x, int y, int right, int bottom,
+    static void installedSurface(GuiGraphicsExtractor graphics, int x, int y, int right, int bottom,
                                  boolean enabled, boolean selected, boolean hover) {
         graphics.fill(x, y, right, bottom,
                 !enabled ? SURFACE_DISABLED : selected || hover ? SURFACE_SELECTED : INSTALLED_SURFACE);

@@ -33,22 +33,22 @@ public record ResolvedBallisticProfile(
         damage = Math.max(0.0F, damage);
         muzzleVelocityPerTick = Math.max(0.0D, muzzleVelocityPerTick);
         gravityPerTick = Math.max(0.0D, gravityPerTick);
-        airVelocityRetention = Mth.clamp(airVelocityRetention, 0.0D, 1.0D);
-        waterVelocityRetention = Mth.clamp(waterVelocityRetention, 0.0D, 1.0D);
+        airVelocityRetention = Math.clamp(airVelocityRetention, 0.0D, 1.0D);
+        waterVelocityRetention = Math.clamp(waterVelocityRetention, 0.0D, 1.0D);
         maxLifeTicks = Math.max(1, maxLifeTicks);
         maxDistance = Math.max(0.0D, maxDistance);
-        armorPenetration = Mth.clamp(armorPenetration, 0.0F, 1.0F);
-        hitboxInflation = Mth.clamp(hitboxInflation, 0.0D, 1.0D);
+        armorPenetration = Math.clamp(armorPenetration, 0.0F, 1.0F);
+        hitboxInflation = Math.clamp(hitboxInflation, 0.0D, 1.0D);
         headshotMultiplier = Math.max(0.0F, headshotMultiplier);
-        headshotHeightFraction = Mth.clamp(headshotHeightFraction, 0.01F, 0.75F);
+        headshotHeightFraction = Math.clamp(headshotHeightFraction, 0.01F, 0.75F);
         bodyDamage = bodyDamage == null
                 ? new GunDefinition.BodyDamageSettings(1.0F, 0.9F, 0.75F, 0.7F) : bodyDamage;
         damageCurve = damageCurve == null || damageCurve.isEmpty()
                 ? List.of(new GunDefinition.DamageCurvePoint(0.0F, 1.0F))
                 : List.copyOf(damageCurve);
         maxEntityHits = Math.max(1, maxEntityHits);
-        speedRetention = Mth.clamp(speedRetention, 0.01F, 1.0F);
-        damageRetention = Mth.clamp(damageRetention, 0.01F, 1.0F);
+        speedRetention = Math.clamp(speedRetention, 0.01F, 1.0F);
+        damageRetention = Math.clamp(damageRetention, 0.01F, 1.0F);
     }
 
     public static ResolvedBallisticProfile resolve(
@@ -85,9 +85,9 @@ public record ResolvedBallisticProfile(
         GunDefinition.EntityPenetrationSettings penetration = base.penetration();
         int maxEntityHits = modifiers.maxEntityHits() > 0
                 ? modifiers.maxEntityHits() : penetration.maxEntityHits();
-        float speedRetention = Mth.clamp(
+        float speedRetention = Math.clamp(
                 penetration.speedRetention() * modifiers.speedRetentionMultiplier(), 0.01F, 1.0F);
-        float damageRetention = Mth.clamp(
+        float damageRetention = Math.clamp(
                 penetration.damageRetention() * modifiers.damageRetentionMultiplier(), 0.01F, 1.0F);
         return new ResolvedBallisticProfile(
                 damage,

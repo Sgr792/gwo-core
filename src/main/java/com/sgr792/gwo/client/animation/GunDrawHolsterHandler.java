@@ -3,8 +3,8 @@ package com.sgr792.gwo.client.animation;
 import com.sgr792.gwo.item.ContentWeaponItem;
 import com.sgr792.gwo.item.GunData;
 import com.sgr792.gwo.client.accessor.DualHandItemAccessor;
-import net.minecraft.client.renderer.ItemInHandRenderer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.player.FirstPersonHandsAndItems;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -248,7 +248,7 @@ public final class GunDrawHolsterHandler {
         }
 
         timer += 1.0F;
-        float t = Mth.clamp(timer / Math.max(1.0F, durationTicks), 0.0F, 1.0F);
+        float t = Math.clamp(timer / Math.max(1.0F, durationTicks), 0.0F, 1.0F);
         float eased = smoothStep(t);
         if (state == State.HOLSTERING) {
             equipProgress = 1.0F - eased;
@@ -374,7 +374,7 @@ public final class GunDrawHolsterHandler {
         return renderLockedStack;
     }
 
-    public void onRenderTick(ItemInHandRenderer renderer, ItemStack actualMainHandStack) {
+    public void onRenderTick(FirstPersonHandsAndItems renderer, ItemStack actualMainHandStack) {
         if (isRenderLockedStackChanged(lastRenderLockedStack, renderLockedStack)) {
             lastRenderLockedStack = renderLockedStack.copy();
         }
@@ -384,7 +384,7 @@ public final class GunDrawHolsterHandler {
         if (!isGun(actualMainHandStack)) {
             // The authored GWO holster has already moved the old gun fully out of view. If the
             // vanilla renderer still owns that old stack, lower its equip height immediately
-            // and let ItemInHandRenderer.tick install and raise the external item exactly once.
+            // and let FirstPersonHandsAndItems.tick install and raise the external item exactly once.
             // Replacing mainHandItem here would show the external item at height=1 first and then
             // vanilla would lower/raise it again, producing the duplicated hand extension.
             if (isGun(accessor.gwo$getMainHandItem()) && !externalEquipRequested) {
@@ -448,8 +448,8 @@ public final class GunDrawHolsterHandler {
 
     private static boolean isGunChanged(ItemStack previous, ItemStack current) {
         if (com.sgr792.gwo.content.GunTransformation.samePhysicalWeapon(previous, current)) return false;
-        ResourceLocation previousId = GunData.contentId(previous);
-        ResourceLocation currentId = GunData.contentId(current);
+        Identifier previousId = GunData.contentId(previous);
+        Identifier currentId = GunData.contentId(current);
         return previous.getItem() != current.getItem()
                 || GunDrawHandoffPolicy.gunInstanceChanged(
                 previousId == null ? "" : previousId.toString(),
@@ -482,7 +482,7 @@ public final class GunDrawHolsterHandler {
     }
 
     private static float smoothStep(float value) {
-        float t = Mth.clamp(value, 0.0F, 1.0F);
+        float t = Math.clamp(value, 0.0F, 1.0F);
         return t * t * (3.0F - 2.0F * t);
     }
 
